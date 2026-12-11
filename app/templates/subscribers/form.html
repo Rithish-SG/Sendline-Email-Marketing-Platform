@@ -1,0 +1,137 @@
+{% extends "layouts/base.html" %}
+{% from "components/macros.html" import render_field, status_badge %}
+
+{% block title %}{% if is_edit %}Edit Subscriber{% else %}Add Subscriber{% endif %}{% endblock %}
+{% block breadcrumb %}
+  <a href="{{ url_for('subscribers.index') }}" style="color: var(--text-muted);">Subscribers</a>
+  <span>/</span>
+  <span>{% if is_edit %}Edit{% else %}New{% endif %}</span>
+{% endblock %}
+
+{% block content %}
+<div class="page-header-row">
+  <div>
+    <h1 class="page-title">{% if is_edit %}Edit Subscriber{% else %}Add Opted-in Subscriber{% endif %}</h1>
+    <p class="page-subtitle">
+      {% if is_edit %}
+        Update contact profile, subscription status, and segment assignments.
+      {% else %}
+        Only add contacts who have explicitly opted in to receive email from your organization.
+      {% endif %}
+    </p>
+  </div>
+  <div class="page-actions">
+    <a href="{{ url_for('subscribers.index') }}" class="btn-sl btn-sl-secondary">Back to subscribers</a>
+  </div>
+</div>
+
+<div class="grid-2-1">
+  <section class="panel-card">
+    <div class="panel-card-body">
+      <form
+        method="post"
+        action="{% if is_edit %}{{ url_for('subscribers.edit', subscriber_id=subscriber.id) }}{% else %}{{ url_for('subscribers.create') }}{% endif %}"
+        data-submit-loading="Saving subscriber..."
+        novalidate
+      >
+        {{ form.hidden_tag() }}
+        {{ render_field(form.email, placeholder="contact@company.com") }}
+
+        <div class="grid-2-col">
+          {{ render_field(form.first_name, placeholder="Alex") }}
+          {{ render_field(form.last_name, placeholder="Rivera") }}
+        </div>
+
+        <div class="grid-2-col">
+          {{ render_field(form.company, placeholder="Northwind Labs") }}
+          {{ render_field(form.consent_source, placeholder="signup_form", help_text="e.g. signup_form, manual_verified, event_registration") }}
+        </div>
+
+        {% if is_edit %}
+          <div class="form-group-sl">
+            {{ form.status.label(class="form-label-sl") }}
+            {{ form.status(class="form-select-sl") }}
+            {% for err in form.status.errors %}
+              <div class="form-error-sl" role="alert">{{ err }}</div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="form-group-sl">
+            <label class="form-check-sl">
+              {{ form.consent_confirmed() }}
+              <span>{{ form.consent_confirmed.label.text }}</span>
+            </label>
+            {% for err in form.consent_confirmed.errors %}
+              <div class="form-error-sl" role="alert">{{ err }}</div>
+            {% endfor %}
+          </div>
+        {% endif %}
+
+        {% if segments %}
+          <div class="form-group-sl">
+            <label class="form-label-sl">Segment Membership</label>
+            <div style="display: flex; flex-wrap: wrap; gap: 10px; padding: 12px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-canvas);">
+              {% for seg_id, seg_label in form.segment_ids.choices %}
+                <label class="form-check-sl" style="background: var(--bg-surface); padding: 6px 10px; border: 1px solid var(--border-default); border-radius: var(--radius-sm);">
+                  <input
+                    type="checkbox"
+                    name="{{ form.segment_ids.name }}"
+                    value="{{ seg_id }}"
+                    {% if form.segment_ids.data and seg_id in form.segment_ids.data %}checked{% endif %}
+                  />
+                  <span>{{ seg_label }}</span>
+                </label>
+              {% endfor %}
+            </div>
+          </div>
+        {% endif %}
+
+        {{ render_field(form.notes, placeholder="Optional context about opt-in or account relationship") }}
+
+        <div style="display: flex; gap: 8px; margin-top: 20px;">
+          <button type="submit" class="btn-sl btn-sl-primary">
+            {% if is_edit %}Save changes{% else %}Save subscriber{% endif %}
+          </button>
+          <a href="{{ url_for('subscribers.index') }}" class="btn-sl btn-sl-secondary">Cancel</a>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <aside class="panel-card" style="align-self: start;">
+    <div class="panel-card-header">
+      <h2 class="section-title">Consent &amp; Unsubscribe Audit</h2>
+    </div>
+    <div class="panel-card-body" style="font-size: 13px; color: var(--text-secondary);">
+      {% if is_edit %}
+        <div style="display: flex; flex-direction: column; gap: 10px;">
+          <div>
+            <div style="font-size: 12px; color: var(--text-muted);">Current Status</div>
+            <div style="margin-top: 2px;">{{ status_badge(subscriber.status|capitalize, "success" if subscriber.status == "subscribed" else ("danger" if subscriber.status == "unsubscribed" else "neutral")) }}</div>
+          </div>
+          <div>
+            <div style="font-size: 12px; color: var(--text-muted);">Consent Recorded</div>
+            <div class="font-mono" style="font-size: 12px;">{{ subscriber.consent_at.strftime('%Y-%m-%d %H:%M UTC') }}</div>
+          </div>
+          {% if subscriber.unsubscribed_at %}
+          <div>
+            <div style="font-size: 12px; color: var(--text-muted);">Unsubscribed At</div>
+            <div class="font-mono" style="font-size: 12px;">{{ subscriber.unsubscribed_at.strftime('%Y-%m-%d %H:%M UTC') }}</div>
+          </div>
+          {% endif %}
+          <div style="padding-top: 10px; border-top: 1px solid var(--border-default);">
+            <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 4px;">Public Unsubscribe Link</div>
+            <a href="{{ url_for('public_unsubscribe', token=subscriber.unsubscribe_token) }}" target="_blank" rel="noopener" style="font-size: 12px; word-break: break-all;">
+              /unsubscribe/{{ subscriber.unsubscribe_token[:14] }}...
+            </a>
+          </div>
+        </div>
+      {% else %}
+        <p style="margin: 0;">
+          Every subscriber receives a unique login-free unsubscribe token upon creation. Unsubscribed contacts are automatically excluded from all future campaign and automation sends.
+        </p>
+      {% endif %}
+    </div>
+  </aside>
+</div>
+{% endblock %}

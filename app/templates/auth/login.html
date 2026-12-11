@@ -1,0 +1,32 @@
+{% extends "layouts/auth.html" %}
+{% from "components/macros.html" import render_field %}
+
+{% block title %}Sign in{% endblock %}
+
+{% block auth_content %}
+<div class="auth-header">
+  <h1 class="page-title">Sign in to your workspace</h1>
+  <p class="page-subtitle">Manage opted-in subscribers, campaigns, and delivery reports.</p>
+</div>
+
+<form method="post" action="{{ url_for('auth.login', next=request.args.get('next')) }}" data-submit-loading="Signing in..." novalidate>
+  {{ form.hidden_tag() }}
+  {{ render_field(form.identifier, placeholder="you@company.com or username", autocomplete="username") }}
+  {{ render_field(form.password, placeholder="Enter your password", autocomplete="current-password") }}
+
+  <div class="form-group-sl">
+    <label class="form-check-sl">
+      {{ form.remember_me() }}
+      <span>{{ form.remember_me.label.text }}</span>
+    </label>
+  </div>
+
+  <button type="submit" class="btn-sl btn-sl-primary" style="width: 100%; padding: 10px 14px;">
+    Sign in
+  </button>
+</form>
+
+<div class="auth-footer">
+  New to Sendline? <a href="{{ url_for('auth.register') }}">Create an account</a>
+</div>
+{% endblock %}

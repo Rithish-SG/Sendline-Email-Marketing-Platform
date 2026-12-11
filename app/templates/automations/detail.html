@@ -1,0 +1,297 @@
+{% extends "layouts/base.html" %}
+{% from "components/macros.html" import render_field, status_badge, empty_state %}
+
+{% block title %}{{ sequence.name }}{% endblock %}
+{% block breadcrumb %}
+  <a href="{{ url_for('automations.index') }}" style="color: var(--text-muted);">Automations</a>
+  <span>/</span>
+  <span>{{ sequence.name }}</span>
+{% endblock %}
+
+{% block content %}
+<div class="page-header-row">
+  <div>
+    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+      <h1 class="page-title">{{ sequence.name }}</h1>
+      {% if sequence.status == 'active' %}
+        {{ status_badge("Active", "success") }}
+      {% elif sequence.status == 'paused' %}
+        {{ status_badge("Paused", "warning") }}
+      {% else %}
+        {{ status_badge("Draft", "neutral") }}
+      {% endif %}
+    </div>
+    <p class="page-subtitle">
+      Trigger:
+      {% if sequence.trigger_type == 'subscriber_added' %}
+        <strong>New subscriber added</strong>
+      {% elif sequence.trigger_type == 'segment_joined' %}
+        <strong>Joined segment: {{ sequence.trigger_segment.name if sequence.trigger_segment else '—' }}</strong>
+      {% else %}
+        <strong>Manual enrollment</strong>
+      {% endif %}
+      {% if sequence.description %} · {{ sequence.description }}{% endif %}
+    </p>
+  </div>
+
+  <div class="page-actions">
+    <form method="post" action="{{ url_for('automations.run_due') }}" style="margin: 0;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <button type="submit" class="btn-sl btn-sl-secondary">Run due steps now</button>
+    </form>
+    <form method="post" action="{{ url_for('automations.toggle_status', sequence_id=sequence.id) }}" style="margin: 0;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      {% if sequence.status == 'active' %}
+        <button type="submit" class="btn-sl btn-sl-secondary">Pause sequence</button>
+      {% else %}
+        <button type="submit" class="btn-sl btn-sl-primary">Activate sequence</button>
+      {% endif %}
+    </form>
+    <a href="{{ url_for('automations.edit', sequence_id=sequence.id) }}" class="btn-sl btn-sl-secondary">Edit settings</a>
+  </div>
+</div>
+
+<div class="grid-2-1">
+  <!-- Left: Ordered Steps & Add Step Builder -->
+  <div style="display: flex; flex-direction: column; gap: 16px;">
+    <section class="panel-card">
+      <div class="panel-card-header">
+        <div>
+          <h2 class="section-title">Ordered Email Steps ({{ sequence.steps|length }})</h2>
+          <p class="section-subtitle">Delivered sequentially to eligible active enrollments</p>
+        </div>
+      </div>
+
+      {% if sequence.steps %}
+        <div class="table-wrap-sl">
+          <table class="data-table-sl">
+            <thead>
+              <tr>
+                <th>Step</th>
+                <th>Timing</th>
+                <th>Subject</th>
+                <th style="text-align: right;">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for step in sequence.steps %}
+              <tr>
+                <td class="font-mono" style="font-weight: 600;">#{{ step.step_order }}</td>
+                <td>{{ status_badge(step.delay_label, "info") }}</td>
+                <td>{{ step.subject }}</td>
+                <td style="text-align: right;">
+                  <form
+                    method="post"
+                    action="{{ url_for('automations.delete_step', sequence_id=sequence.id, step_id=step.id) }}"
+                    data-confirm="Remove step #{{ step.step_order }}?"
+                    style="margin: 0;"
+                  >
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                    <button type="submit" class="btn-sl btn-sl-danger btn-sl-sm">Remove</button>
+                  </form>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        {{ empty_state(
+          "No steps added yet",
+          "Add at least one email step below before activating this sequence."
+        ) }}
+      {% endif %}
+    </section>
+
+    <!-- Add Step Form -->
+    <section class="panel-card">
+      <div class="panel-card-header">
+        <div>
+          <h2 class="section-title">Add Email Step</h2>
+          <p class="section-subtitle">Optional template pre-fill; HTML is sanitized on save</p>
+        </div>
+      </div>
+      <div class="panel-card-body">
+        <form method="post" action="{{ url_for('automations.add_step', sequence_id=sequence.id) }}" data-submit-loading="Adding step...">
+          {{ step_form.hidden_tag() }}
+          <div class="grid-2-col">
+            <div class="form-group-sl">
+              {{ step_form.template_id.label(class="form-label-sl") }}
+              {{ step_form.template_id(class="form-select-sl", id="step-template-select") }}
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+              {{ render_field(step_form.delay_value, placeholder="0") }}
+              <div class="form-group-sl">
+                {{ step_form.delay_unit.label(class="form-label-sl") }}
+                {{ step_form.delay_unit(class="form-select-sl") }}
+              </div>
+            </div>
+          </div>
+
+          {{ render_field(step_form.subject, placeholder="e.g. Welcome to {{company_name}}, {{first_name}}") }}
+
+          <div class="form-group-sl">
+            {{ step_form.html_body.label(class="form-label-sl") }}
+            {{ step_form.html_body(class="form-control-sl font-mono", rows="7", style="font-size: 12px;") }}
+          </div>
+          <div class="form-group-sl">
+            {{ step_form.text_body.label(class="form-label-sl") }}
+            {{ step_form.text_body(class="form-control-sl font-mono", rows="3", style="font-size: 12px;", placeholder="Optional — auto-generated from HTML if left blank") }}
+          </div>
+
+          <button type="submit" class="btn-sl btn-sl-primary">Add step</button>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <!-- Right: Manual Enrollment & Subscriber Progress -->
+  <div style="display: flex; flex-direction: column; gap: 16px;">
+    <section class="panel-card">
+      <div class="panel-card-header">
+        <div>
+          <h2 class="section-title">Enroll Subscriber</h2>
+          <p class="section-subtitle">Manually enroll an opted-in contact</p>
+        </div>
+      </div>
+      <div class="panel-card-body">
+        {% if sequence.status != 'active' %}
+          <p style="margin: 0; font-size: 13px; color: var(--text-secondary);">
+            Activate the sequence (with at least 1 step) to enable enrollments.
+          </p>
+        {% elif available_subs_count > 0 %}
+          <form method="post" action="{{ url_for('automations.enroll', sequence_id=sequence.id) }}" data-submit-loading="Enrolling...">
+            {{ enroll_form.hidden_tag() }}
+            <div class="form-group-sl">
+              {{ enroll_form.subscriber_id.label(class="form-label-sl") }}
+              {{ enroll_form.subscriber_id(class="form-select-sl") }}
+            </div>
+            <button type="submit" class="btn-sl btn-sl-primary" style="width: 100%;">Enroll contact</button>
+          </form>
+        {% else %}
+          <p style="margin: 0; font-size: 13px; color: var(--text-secondary);">
+            No eligible un-enrolled subscribers available.
+          </p>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="panel-card">
+      <div class="panel-card-header">
+        <div>
+          <h2 class="section-title">Subscriber Progress ({{ enrollments|length }})</h2>
+          <p class="section-subtitle">Current step and next scheduled run (UTC)</p>
+        </div>
+      </div>
+      {% if enrollments %}
+        <div class="table-wrap-sl">
+          <table class="data-table-sl">
+            <thead>
+              <tr>
+                <th>Subscriber</th>
+                <th>Step</th>
+                <th>Status</th>
+                <th>Next Run</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for enr in enrollments %}
+              <tr>
+                <td class="font-mono" style="font-size: 12px;">{{ enr.subscriber.email }}</td>
+                <td class="tabular-nums">{{ enr.current_step_order }} / {{ sequence.steps|length }}</td>
+                <td>
+                  {% if enr.status == 'completed' %}
+                    {{ status_badge("Completed", "success") }}
+                  {% elif enr.status == 'active' %}
+                    {{ status_badge("Active", "info") }}
+                  {% elif enr.status in ('failed', 'exited_unsubscribed') %}
+                    {{ status_badge(enr.status.replace('_', ' ')|capitalize, "danger") }}
+                  {% else %}
+                    {{ status_badge(enr.status|capitalize, "warning") }}
+                  {% endif %}
+                </td>
+                <td class="font-mono tabular-nums" style="font-size: 12px; color: var(--text-muted);">
+                  {{ enr.next_run_at.strftime('%Y-%m-%d %H:%M') if enr.next_run_at else '—' }}
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        {{ empty_state("No enrollments yet", "Contacts enter automatically on trigger or via manual enrollment above.") }}
+      {% endif %}
+    </section>
+  </div>
+</div>
+
+<!-- Execution Audit Log -->
+<section class="panel-card">
+  <div class="panel-card-header">
+    <div>
+      <h2 class="section-title">Execution History</h2>
+      <p class="section-subtitle">Latest 50 automation email delivery attempts</p>
+    </div>
+  </div>
+  {% if logs %}
+    <div class="table-wrap-sl">
+      <table class="data-table-sl">
+        <thead>
+          <tr>
+            <th>Executed At (UTC)</th>
+            <th>Subscriber</th>
+            <th>Step</th>
+            <th>Status</th>
+            <th>Delivered To</th>
+            <th>Notes / Error</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for log in logs %}
+          <tr>
+            <td class="font-mono tabular-nums" style="font-size: 12px; color: var(--text-muted);">{{ log.executed_at.strftime('%Y-%m-%d %H:%M') }}</td>
+            <td class="font-mono" style="font-size: 12px;">{{ log.enrollment.subscriber.email }}</td>
+            <td>#{{ log.sequence_email.step_order }} — {{ log.sequence_email.subject }}</td>
+            <td>
+              {% if log.status == 'sent' %}
+                {{ status_badge("Sent", "success") }}
+              {% elif log.status == 'failed' %}
+                {{ status_badge("Failed", "danger") }}
+              {% else %}
+                {{ status_badge("Skipped", "neutral") }}
+              {% endif %}
+            </td>
+            <td class="font-mono" style="font-size: 12px; color: var(--text-secondary);">{{ log.delivered_to_email or '—' }}</td>
+            <td style="font-size: 12px; color: var(--status-danger-text);">{{ log.error_message or '—' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    {{ empty_state("No step executions yet", "Step delivery logs appear once enrolled contacts reach their step delay.") }}
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const tplSelect = document.getElementById("step-template-select");
+  if (!tplSelect) return;
+  tplSelect.addEventListener("change", async () => {
+    const tplId = tplSelect.value;
+    if (!tplId || tplId === "0") return;
+    const resp = await fetch(`/campaigns/template-payload/${tplId}`);
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const subj = document.getElementById("subject");
+    const htmlEl = document.getElementById("html_body");
+    const textEl = document.getElementById("text_body");
+    if (subj && data.subject) subj.value = data.subject;
+    if (htmlEl && data.html_body) htmlEl.value = data.html_body;
+    if (textEl) textEl.value = data.text_body || "";
+  });
+})();
+</script>
+{% endblock %}

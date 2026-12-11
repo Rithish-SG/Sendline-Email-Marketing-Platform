@@ -1,0 +1,198 @@
+{% extends "layouts/base.html" %}
+{% from "components/macros.html" import status_badge, empty_state %}
+
+{% block title %}Campaigns{% endblock %}
+{% block breadcrumb %}Campaigns{% endblock %}
+
+{% block content %}
+<div class="page-header-row">
+  <div>
+    <h1 class="page-title">Campaigns</h1>
+    <p class="page-subtitle">Create, preview, test-send, schedule, and review email campaigns to opted-in audiences.</p>
+  </div>
+  <div class="page-actions">
+    <form method="post" action="{{ url_for('campaigns.trigger_scheduler') }}" style="margin: 0;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <button type="submit" class="btn-sl btn-sl-secondary">Run due scheduled sends</button>
+    </form>
+    <a href="{{ url_for('campaigns.create') }}" class="btn-sl btn-sl-primary">Create campaign</a>
+  </div>
+</div>
+
+<!-- Honest Scheduler Execution Status -->
+<div class="alert-sl alert-sl--info">
+  <div>
+    <strong>Scheduler Status:</strong>
+    {% if last_run %}
+      Last executed <span class="font-mono">{{ last_run.started_at.strftime('%Y-%m-%d %H:%M UTC') }}</span>
+      via <span class="font-mono">{{ last_run.trigger_source }}</span> — {{ last_run.notes or 'Completed' }}
+    {% else %}
+      No scheduler run recorded yet. Scheduled campaigns run via <span class="font-mono">flask run-scheduler</span> (or <span class="font-mono">scripts/run_scheduler.py</span>) or the manual trigger above.
+    {% endif %}
+  </div>
+</div>
+
+<!-- Real Status Counts -->
+<div class="kpi-grid-5" style="grid-template-columns: repeat(4, minmax(0, 1fr));">
+  <div class="kpi-card">
+    <div class="kpi-label">Total Campaigns</div>
+    <div class="kpi-value">{{ counts.total }}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Drafts</div>
+    <div class="kpi-value">{{ counts.draft }}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Scheduled</div>
+    <div class="kpi-value">{{ counts.scheduled }}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Sent</div>
+    <div class="kpi-value" style="color: var(--status-success-text);">{{ counts.sent }}</div>
+  </div>
+</div>
+
+<section class="panel-card">
+  <div class="panel-card-header">
+    <form method="get" action="{{ url_for('campaigns.index') }}" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%;">
+      <input
+        type="search"
+        name="q"
+        value="{{ q }}"
+        placeholder="Search campaign name or subject..."
+        class="form-control-sl"
+        style="max-width: 260px;"
+      />
+      <select name="status" class="form-select-sl" style="max-width: 180px;">
+        <option value="all" {% if status == 'all' %}selected{% endif %}>All statuses</option>
+        <option value="draft" {% if status == 'draft' %}selected{% endif %}>Draft</option>
+        <option value="scheduled" {% if status == 'scheduled' %}selected{% endif %}>Scheduled</option>
+        <option value="sent" {% if status == 'sent' %}selected{% endif %}>Sent</option>
+        <option value="paused" {% if status == 'paused' %}selected{% endif %}>Paused</option>
+        <option value="cancelled" {% if status == 'cancelled' %}selected{% endif %}>Cancelled</option>
+        <option value="failed" {% if status == 'failed' %}selected{% endif %}>Failed</option>
+      </select>
+      <button type="submit" class="btn-sl btn-sl-secondary">Filter</button>
+      {% if q or (status and status != 'all') %}
+        <a href="{{ url_for('campaigns.index') }}" class="btn-sl btn-sl-secondary">Reset</a>
+      {% endif %}
+    </form>
+  </div>
+
+  {% if campaigns %}
+    <div class="table-wrap-sl">
+      <table class="data-table-sl">
+        <thead>
+          <tr>
+            <th>Campaign</th>
+            <th>Audience</th>
+            <th>Status</th>
+            <th>Mode</th>
+            <th style="text-align: right;">Delivered</th>
+            <th>Schedule / Sent</th>
+            <th style="text-align: right;">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for camp in campaigns %}
+          <tr>
+            <td>
+              <a href="{{ url_for('campaigns.detail', campaign_id=camp.id) }}" style="font-weight: 500;">{{ camp.name }}</a>
+              <div style="font-size: 12px; color: var(--text-muted);">{{ camp.subject }}</div>
+            </td>
+            <td style="color: var(--text-secondary);">
+              {% if camp.audience_type == 'all_subscribed' %}
+                All active subscribers
+              {% elif camp.segment %}
+                Segment: {{ camp.segment.name }}
+              {% else %}
+                Segment removed
+              {% endif %}
+            </td>
+            <td>
+              {% if camp.status == 'sent' %}
+                {{ status_badge("Sent", "success") }}
+              {% elif camp.status in ('scheduled', 'paused') %}
+                {{ status_badge(camp.status|capitalize, "warning") }}
+              {% elif camp.status == 'failed' %}
+                {{ status_badge("Failed", "danger") }}
+              {% else %}
+                {{ status_badge(camp.status|capitalize, "neutral") }}
+              {% endif %}
+            </td>
+            <td>
+              {% if camp.send_mode == 'test' %}
+                {{ status_badge("Test", "warning") }}
+              {% else %}
+                {{ status_badge("Live", "info") }}
+              {% endif %}
+            </td>
+            <td class="tabular-nums" style="text-align: right;">
+              {% if camp.status in ('sent', 'failed') %}
+                {{ camp.sent_count }}/{{ camp.total_recipients }}
+                {% if camp.failed_count %}
+                  <span style="color: var(--status-danger-text); font-size: 12px;">({{ camp.failed_count }} err)</span>
+                {% endif %}
+              {% else %}
+                —
+              {% endif %}
+            </td>
+            <td class="font-mono tabular-nums" style="font-size: 12px; color: var(--text-muted);">
+              {% if camp.sent_at %}
+                {{ camp.sent_at.strftime('%Y-%m-%d %H:%M') }}
+              {% elif camp.scheduled_at %}
+                {{ camp.scheduled_at.strftime('%Y-%m-%d %H:%M') }}
+              {% else %}
+                {{ camp.created_at.strftime('%Y-%m-%d') }}
+              {% endif %}
+            </td>
+            <td style="text-align: right; white-space: nowrap;">
+              <div style="display: inline-flex; gap: 6px;">
+                <a href="{{ url_for('campaigns.detail', campaign_id=camp.id) }}" class="btn-sl btn-sl-secondary btn-sl-sm">
+                  {% if camp.status == 'draft' %}Review &amp; Send{% else %}Details{% endif %}
+                </a>
+                {% if camp.is_editable %}
+                  <a href="{{ url_for('campaigns.edit', campaign_id=camp.id) }}" class="btn-sl btn-sl-secondary btn-sl-sm">Edit</a>
+                {% endif %}
+                {% if camp.status != 'sending' %}
+                  <form
+                    method="post"
+                    action="{{ url_for('campaigns.delete', campaign_id=camp.id) }}"
+                    data-confirm="Delete campaign '{{ camp.name }}'?"
+                    style="margin: 0;"
+                  >
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                    <button type="submit" class="btn-sl btn-sl-danger btn-sl-sm">Delete</button>
+                  </form>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if pagination.pages > 1 %}
+      <div class="panel-card-header" style="border-top: 1px solid var(--border-default); border-bottom: 0;">
+        <div style="font-size: 12px; color: var(--text-muted);">Page {{ pagination.page }} of {{ pagination.pages }}</div>
+        <div style="display: flex; gap: 6px;">
+          {% if pagination.has_prev %}
+            <a href="{{ url_for('campaigns.index', page=pagination.prev_num, q=q, status=status) }}" class="btn-sl btn-sl-secondary btn-sl-sm">Previous</a>
+          {% endif %}
+          {% if pagination.has_next %}
+            <a href="{{ url_for('campaigns.index', page=pagination.next_num, q=q, status=status) }}" class="btn-sl btn-sl-secondary btn-sl-sm">Next</a>
+          {% endif %}
+        </div>
+      </div>
+    {% endif %}
+  {% else %}
+    {{ empty_state(
+      "No campaigns created yet" if not q and status == 'all' else "No matching campaigns",
+      "Create your first campaign, pick an opted-in segment, preview recipients, and verify delivery in SMTP Test Mode.",
+      url_for('campaigns.create') if not q and status == 'all' else url_for('campaigns.index'),
+      "Create campaign" if not q and status == 'all' else "Reset filters"
+    ) }}
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,109 @@
+{% extends "layouts/base.html" %}
+{% from "components/macros.html" import status_badge, empty_state %}
+
+{% block title %}Templates{% endblock %}
+{% block breadcrumb %}Templates{% endblock %}
+
+{% block content %}
+<div class="page-header-row">
+  <div>
+    <h1 class="page-title">Email Templates</h1>
+    <p class="page-subtitle">Design reusable, sanitized HTML and plain-text templates with safe recipient variables.</p>
+  </div>
+  <div class="page-actions">
+    <form method="post" action="{{ url_for('email_templates.load_starters') }}" style="margin: 0;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <button type="submit" class="btn-sl btn-sl-secondary">Restore starter templates</button>
+    </form>
+    <a href="{{ url_for('email_templates.create') }}" class="btn-sl btn-sl-primary">Create template</a>
+  </div>
+</div>
+
+<section class="panel-card">
+  <div class="panel-card-header">
+    <form method="get" action="{{ url_for('email_templates.index') }}" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%;">
+      <input
+        type="search"
+        name="q"
+        value="{{ q }}"
+        placeholder="Search template name or subject..."
+        class="form-control-sl"
+        style="max-width: 260px;"
+      />
+      <select name="category" class="form-select-sl" style="max-width: 180px;">
+        <option value="all" {% if category == 'all' %}selected{% endif %}>All categories</option>
+        <option value="newsletter" {% if category == 'newsletter' %}selected{% endif %}>Newsletter</option>
+        <option value="onboarding" {% if category == 'onboarding' %}selected{% endif %}>Onboarding</option>
+        <option value="announcement" {% if category == 'announcement' %}selected{% endif %}>Announcement</option>
+        <option value="promotion" {% if category == 'promotion' %}selected{% endif %}>Promotion</option>
+        <option value="general" {% if category == 'general' %}selected{% endif %}>General</option>
+      </select>
+      <button type="submit" class="btn-sl btn-sl-secondary">Filter</button>
+      {% if q or (category and category != 'all') %}
+        <a href="{{ url_for('email_templates.index') }}" class="btn-sl btn-sl-secondary">Reset</a>
+      {% endif %}
+    </form>
+  </div>
+
+  {% if templates %}
+    <div class="table-wrap-sl">
+      <table class="data-table-sl">
+        <thead>
+          <tr>
+            <th>Template</th>
+            <th>Category</th>
+            <th>Default Subject</th>
+            <th>Updated</th>
+            <th style="text-align: right;">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for tpl in templates %}
+          <tr>
+            <td>
+              <a href="{{ url_for('email_templates.preview', template_id=tpl.id) }}" style="font-weight: 500;">
+                {{ tpl.name }}
+              </a>
+              {% if tpl.is_starter %}
+                <span style="margin-left: 6px;">{{ status_badge("Starter", "info") }}</span>
+              {% endif %}
+            </td>
+            <td>{{ status_badge(tpl.category|capitalize, "neutral") }}</td>
+            <td style="color: var(--text-secondary);">{{ tpl.subject }}</td>
+            <td class="font-mono tabular-nums" style="font-size: 12px; color: var(--text-muted);">
+              {{ tpl.updated_at.strftime('%Y-%m-%d') }}
+            </td>
+            <td style="text-align: right; white-space: nowrap;">
+              <div style="display: inline-flex; gap: 6px;">
+                <a href="{{ url_for('email_templates.preview', template_id=tpl.id) }}" class="btn-sl btn-sl-secondary btn-sl-sm">Preview</a>
+                <a href="{{ url_for('email_templates.edit', template_id=tpl.id) }}" class="btn-sl btn-sl-secondary btn-sl-sm">Edit</a>
+                <form method="post" action="{{ url_for('email_templates.duplicate', template_id=tpl.id) }}" style="margin: 0;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                  <button type="submit" class="btn-sl btn-sl-secondary btn-sl-sm">Duplicate</button>
+                </form>
+                <form
+                  method="post"
+                  action="{{ url_for('email_templates.delete', template_id=tpl.id) }}"
+                  data-confirm="Delete template '{{ tpl.name }}'?"
+                  style="margin: 0;"
+                >
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                  <button type="submit" class="btn-sl btn-sl-danger btn-sl-sm">Delete</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    {{ empty_state(
+      "No templates found",
+      "Create a reusable template from scratch or restore the starter templates library.",
+      url_for('email_templates.create'),
+      "Create template"
+    ) }}
+  {% endif %}
+</section>
+{% endblock %}

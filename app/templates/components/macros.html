@@ -1,0 +1,33 @@
+{% macro render_field(field, help_text=None, placeholder='', type_override=None, autocomplete=None) %}
+<div class="form-group-sl">
+  {{ field.label(class="form-label-sl") }}
+  {% set input_class = "form-control-sl is-invalid" if field.errors else "form-control-sl" %}
+  {% set kwargs = {"class": input_class, "placeholder": placeholder} %}
+  {% if type_override %}{% set _ = kwargs.update({"type": type_override}) %}{% endif %}
+  {% if autocomplete %}{% set _ = kwargs.update({"autocomplete": autocomplete}) %}{% endif %}
+  {{ field(**kwargs) }}
+  {% if field.errors %}
+    {% for err in field.errors %}
+      <div class="form-error-sl" role="alert">{{ err }}</div>
+    {% endfor %}
+  {% elif help_text %}
+    <div class="form-help-sl">{{ help_text }}</div>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% macro status_badge(label, variant='neutral') %}
+<span class="status-badge status-badge--{{ variant }}">{{ label }}</span>
+{% endmacro %}
+
+{% macro empty_state(title, description, action_url=None, action_label=None) %}
+<div class="empty-state-sl">
+  <h3 class="empty-state-title">{{ title }}</h3>
+  <p class="empty-state-desc">{{ description }}</p>
+  {% if action_url and action_label %}
+    <div style="margin-top: 16px;">
+      <a href="{{ action_url }}" class="btn-sl btn-sl-primary">{{ action_label }}</a>
+    </div>
+  {% endif %}
+</div>
+{% endmacro %}

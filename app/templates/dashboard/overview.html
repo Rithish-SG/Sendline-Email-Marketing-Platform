@@ -1,0 +1,198 @@
+{% extends "layouts/base.html" %}
+{% from "components/macros.html" import status_badge, empty_state %}
+
+{% block title %}Overview{% endblock %}
+{% block breadcrumb %}Overview{% endblock %}
+
+{% block content %}
+{% if user_settings and user_settings.test_mode_enabled %}
+<div class="alert-sl alert-sl--info">
+  <div>
+    <strong>Safety Mode Active:</strong> Outgoing sends are redirected to
+    <span class="font-mono">{{ user_settings.test_recipient_email or current_user.email }}</span>.
+    External subscriber addresses will not be contacted.
+  </div>
+  <a href="{{ url_for('auth.settings') }}#delivery-preferences" class="btn-sl btn-sl-secondary btn-sl-sm">Configure</a>
+</div>
+{% endif %}
+
+<div class="page-header-row">
+  <div>
+    <h1 class="page-title">Overview</h1>
+    <p class="page-subtitle">Workspace metrics, campaign delivery health, and configuration readiness for {{ current_user.display_name }}.</p>
+  </div>
+  <div class="page-actions">
+    <a href="{{ url_for('subscribers.import_csv') }}" class="btn-sl btn-sl-secondary">Import subscribers</a>
+    <a href="{{ url_for('campaigns.create') }}" class="btn-sl btn-sl-primary">Create campaign</a>
+  </div>
+</div>
+
+<!-- Real KPI Strip -->
+<div class="kpi-grid-5">
+  <div class="kpi-card">
+    <div class="kpi-label">Active Subscribers</div>
+    <div class="kpi-value">{{ active_subscribers }}</div>
+    <div class="kpi-meta">{{ total_subscribers }} total · {{ segment_count }} segments</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Campaigns Sent</div>
+    <div class="kpi-value">{{ sent_campaigns }}</div>
+    <div class="kpi-meta">{{ draft_campaigns }} drafts · {{ scheduled_campaigns }} scheduled</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Emails Delivered</div>
+    <div class="kpi-value">{{ delivered_emails }}</div>
+    <div class="kpi-meta">Recorded recipient deliveries</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Est. Open Rate</div>
+    <div class="kpi-value">{% if est_open_rate is not none %}{{ est_open_rate }}%{% else %}—{% endif %}</div>
+    <div class="kpi-meta">Estimate (image blocking applies)</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Click Rate</div>
+    <div class="kpi-value">{% if click_rate is not none %}{{ click_rate }}%{% else %}—{% endif %}</div>
+    <div class="kpi-meta">{{ unique_clicks }} unique clickers</div>
+  </div>
+</div>
+
+<div class="grid-2-1">
+  <!-- Performance Chart Area (Real DB Chart.js + Empty State) -->
+  <section class="panel-card">
+    <div class="panel-card-header">
+      <div>
+        <h2 class="section-title">Delivery &amp; Engagement Performance</h2>
+        <p class="section-subtitle">Delivered emails, estimated opens, and verified clicks across sent campaigns</p>
+      </div>
+      <div style="display: inline-flex; gap: 4px;">
+        <button type="button" data-dash-range="7d" class="btn-sl btn-sl-secondary btn-sl-sm">7d</button>
+        <button type="button" data-dash-range="30d" class="btn-sl btn-sl-primary btn-sl-sm">30d</button>
+        <button type="button" data-dash-range="90d" class="btn-sl btn-sl-secondary btn-sl-sm">90d</button>
+      </div>
+    </div>
+    <div class="panel-card-body">
+      <div id="dashboard-chart-wrap" style="height: 240px; {% if sent_campaigns == 0 %}display: none;{% endif %}">
+        <canvas id="dashboard-performance-chart"></canvas>
+      </div>
+      <div id="dashboard-chart-empty" style="{% if sent_campaigns > 0 %}display: none;{% endif %}">
+        {{ empty_state(
+          "No sent campaign telemetry in range",
+          "Send a campaign in SMTP Test Mode or Live Mode to plot real delivery volumes, estimated opens, and tracked clicks from your database.",
+          url_for('campaigns.create'),
+          "Create campaign"
+        ) }}
+      </div>
+      <div style="margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border-default); font-size: 12px; color: var(--text-muted);">
+        Note: Open rates rely on pixel loads affected by client image blocking and privacy proxies. Clicks reflect verified redirects.
+      </div>
+    </div>
+  </section>
+
+  <!-- Live Database-Derived Workspace Readiness -->
+  <section class="panel-card">
+    <div class="panel-card-header">
+      <div>
+        <h2 class="section-title">Delivery Readiness</h2>
+        <p class="section-subtitle">Verified against your live account settings</p>
+      </div>
+    </div>
+    <div class="panel-card-body" style="padding: 8px 20px;">
+      <ul style="list-style: none; margin: 0; padding: 0;">
+        {% for check in readiness_checks %}
+        <li style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; {% if not loop.last %}border-bottom: 1px solid var(--border-default);{% endif %}">
+          <div>
+            <div style="font-size: 13px; font-weight: 500;">{{ check.label }}</div>
+            <div style="font-size: 12px; color: var(--text-muted);">{{ check.status_text }}</div>
+          </div>
+          <a href="{{ check.url }}" style="text-decoration: none;">
+            {% if check.ready %}
+              {{ status_badge("Ready", "success") }}
+            {% else %}
+              {{ status_badge("Review", "warning") }}
+            {% endif %}
+          </a>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+  </section>
+</div>
+
+<!-- Real Recent Campaigns Table -->
+<section class="panel-card">
+  <div class="panel-card-header">
+    <div>
+      <h2 class="section-title">Recent Campaigns</h2>
+      <p class="section-subtitle">Latest campaigns owned by your workspace</p>
+    </div>
+    <a href="{{ url_for('campaigns.index') }}" class="btn-sl btn-sl-secondary btn-sl-sm">View all</a>
+  </div>
+
+  {% if recent_campaigns %}
+    <div class="table-wrap-sl">
+      <table class="data-table-sl">
+        <thead>
+          <tr>
+            <th>Campaign</th>
+            <th>Audience</th>
+            <th>Status</th>
+            <th>Mode</th>
+            <th style="text-align: right;">Sent</th>
+            <th style="text-align: right;">Est. Open %</th>
+            <th style="text-align: right;">Click %</th>
+            <th>Updated</th>
+            <th style="text-align: right;">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for camp in recent_campaigns %}
+          <tr>
+            <td>
+              <a href="{{ url_for('campaigns.detail', campaign_id=camp.id) }}" style="font-weight: 500;">{{ camp.name }}</a>
+            </td>
+            <td style="color: var(--text-secondary);">
+              {% if camp.audience_type == 'all_subscribed' %}All subscribed{% elif camp.segment %}{{ camp.segment.name }}{% else %}—{% endif %}
+            </td>
+            <td>
+              {% if camp.status == 'sent' %}
+                {{ status_badge("Sent", "success") }}
+              {% elif camp.status in ('scheduled', 'paused') %}
+                {{ status_badge(camp.status|capitalize, "warning") }}
+              {% elif camp.status == 'failed' %}
+                {{ status_badge("Failed", "danger") }}
+              {% else %}
+                {{ status_badge(camp.status|capitalize, "neutral") }}
+              {% endif %}
+            </td>
+            <td>{{ status_badge("Test" if camp.send_mode == 'test' else "Live", "warning" if camp.send_mode == 'test' else "info") }}</td>
+            <td class="tabular-nums" style="text-align: right;">{{ camp.sent_count }}/{{ camp.total_recipients }}</td>
+            <td class="tabular-nums" style="text-align: right;">{% if camp.estimated_open_rate is not none %}{{ camp.estimated_open_rate }}%{% else %}—{% endif %}</td>
+            <td class="tabular-nums" style="text-align: right;">{% if camp.click_rate is not none %}{{ camp.click_rate }}%{% else %}—{% endif %}</td>
+            <td class="font-mono tabular-nums" style="font-size: 12px; color: var(--text-muted);">{{ camp.updated_at.strftime('%Y-%m-%d') }}</td>
+            <td style="text-align: right;">
+              {% if camp.status in ('sent', 'failed') %}
+                <a href="{{ url_for('analytics.campaign_report', campaign_id=camp.id) }}" class="btn-sl btn-sl-secondary btn-sl-sm">Report</a>
+              {% else %}
+                <a href="{{ url_for('campaigns.detail', campaign_id=camp.id) }}" class="btn-sl btn-sl-secondary btn-sl-sm">Open</a>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    {{ empty_state(
+      "No campaigns created yet",
+      "Create your first campaign draft, select an opted-in segment, preview recipients, and verify delivery in SMTP Test Mode.",
+      url_for('campaigns.create'),
+      "Create campaign"
+    ) }}
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" crossorigin="anonymous"></script>
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+{% endblock %}

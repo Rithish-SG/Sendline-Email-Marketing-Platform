@@ -1,0 +1,204 @@
+{% extends "layouts/base.html" %}
+{% from "components/macros.html" import status_badge, empty_state %}
+
+{% block title %}Subscribers{% endblock %}
+{% block breadcrumb %}Subscribers{% endblock %}
+
+{% block content %}
+<div class="page-header-row">
+  <div>
+    <h1 class="page-title">Subscribers</h1>
+    <p class="page-subtitle">Manage opted-in contacts, consent records, subscription states, and segment membership.</p>
+  </div>
+  <div class="page-actions">
+    <a href="{{ url_for('subscribers.export_csv', q=q, status=status, segment_id=selected_segment_id, sort=sort) }}" class="btn-sl btn-sl-secondary">Export CSV</a>
+    <a href="{{ url_for('subscribers.import_csv') }}" class="btn-sl btn-sl-secondary">Import CSV</a>
+    <a href="{{ url_for('subscribers.create') }}" class="btn-sl btn-sl-primary">Add subscriber</a>
+  </div>
+</div>
+
+<!-- Real Summary KPI Strip -->
+<div class="kpi-grid-5" style="grid-template-columns: repeat(4, minmax(0, 1fr));">
+  <div class="kpi-card">
+    <div class="kpi-label">Total Contacts</div>
+    <div class="kpi-value">{{ counts.total }}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Subscribed (Eligible)</div>
+    <div class="kpi-value" style="color: var(--status-success-text);">{{ counts.subscribed }}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Unsubscribed</div>
+    <div class="kpi-value">{{ counts.unsubscribed }}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Inactive / Bounced</div>
+    <div class="kpi-value">{{ counts.inactive }}</div>
+  </div>
+</div>
+
+<section class="panel-card">
+  <!-- Search, Filter & Sort Toolbar -->
+  <div class="panel-card-header">
+    <form method="get" action="{{ url_for('subscribers.index') }}" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%;">
+      <input
+        type="search"
+        name="q"
+        value="{{ q }}"
+        placeholder="Search email, name, or company..."
+        class="form-control-sl"
+        style="max-width: 260px;"
+      />
+      <select name="status" class="form-select-sl" style="max-width: 170px;">
+        <option value="all" {% if status == 'all' %}selected{% endif %}>All statuses</option>
+        <option value="subscribed" {% if status == 'subscribed' %}selected{% endif %}>Subscribed</option>
+        <option value="unsubscribed" {% if status == 'unsubscribed' %}selected{% endif %}>Unsubscribed</option>
+        <option value="inactive" {% if status == 'inactive' %}selected{% endif %}>Inactive</option>
+        <option value="bounced" {% if status == 'bounced' %}selected{% endif %}>Bounced</option>
+      </select>
+      <select name="segment_id" class="form-select-sl" style="max-width: 190px;">
+        <option value="">All segments</option>
+        {% for seg in segments %}
+          <option value="{{ seg.id }}" {% if selected_segment_id == seg.id %}selected{% endif %}>{{ seg.name }}</option>
+        {% endfor %}
+      </select>
+      <select name="sort" class="form-select-sl" style="max-width: 170px;">
+        <option value="created_desc" {% if sort == 'created_desc' %}selected{% endif %}>Newest first</option>
+        <option value="created_asc" {% if sort == 'created_asc' %}selected{% endif %}>Oldest first</option>
+        <option value="email_asc" {% if sort == 'email_asc' %}selected{% endif %}>Email A–Z</option>
+        <option value="email_desc" {% if sort == 'email_desc' %}selected{% endif %}>Email Z–A</option>
+      </select>
+      <button type="submit" class="btn-sl btn-sl-secondary">Apply</button>
+      {% if q or (status and status != 'all') or selected_segment_id %}
+        <a href="{{ url_for('subscribers.index') }}" class="btn-sl btn-sl-secondary">Reset</a>
+      {% endif %}
+    </form>
+  </div>
+
+  {% if subscribers %}
+    <div class="table-wrap-sl">
+      <table class="data-table-sl">
+        <thead>
+          <tr>
+            <th>Contact</th>
+            <th>Company</th>
+            <th>Status</th>
+            <th>Segments</th>
+            <th>Consent Source</th>
+            <th>Added</th>
+            <th style="text-align: right;">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for sub in subscribers %}
+          <tr>
+            <td>
+              <div style="font-weight: 500;">{{ sub.email }}</div>
+              {% if sub.full_name %}
+                <div style="font-size: 12px; color: var(--text-muted);">{{ sub.full_name }}</div>
+              {% endif %}
+            </td>
+            <td style="color: var(--text-secondary);">{{ sub.company or '—' }}</td>
+            <td>
+              {% if sub.status == 'subscribed' %}
+                {{ status_badge("Subscribed", "success") }}
+              {% elif sub.status == 'unsubscribed' %}
+                {{ status_badge("Unsubscribed", "danger") }}
+              {% elif sub.status == 'bounced' %}
+                {{ status_badge("Bounced", "warning") }}
+              {% else %}
+                {{ status_badge("Inactive", "neutral") }}
+              {% endif %}
+            </td>
+            <td>
+              {% if sub.segments %}
+                <div style="display: flex; flex-wrap: wrap; gap: 4px;">
+                  {% for seg in sub.segments %}
+                    <a href="{{ url_for('segments.detail', segment_id=seg.id) }}" class="status-badge">{{ seg.name }}</a>
+                  {% endfor %}
+                </div>
+              {% else %}
+                <span style="color: var(--text-muted);">—</span>
+              {% endif %}
+            </td>
+            <td>
+              <span class="font-mono" style="font-size: 12px; color: var(--text-secondary);">{{ sub.consent_source }}</span>
+            </td>
+            <td class="font-mono tabular-nums" style="font-size: 12px; color: var(--text-muted);">
+              {{ sub.created_at.strftime('%Y-%m-%d') }}
+            </td>
+            <td style="text-align: right; white-space: nowrap;">
+              <div style="display: inline-flex; align-items: center; gap: 6px;">
+                <a href="{{ url_for('subscribers.edit', subscriber_id=sub.id) }}" class="btn-sl btn-sl-secondary btn-sl-sm">Edit</a>
+
+                {% if sub.status == 'subscribed' %}
+                  <form method="post" action="{{ url_for('subscribers.toggle_status', subscriber_id=sub.id) }}" style="margin: 0;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                    <input type="hidden" name="action" value="deactivate" />
+                    <button type="submit" class="btn-sl btn-sl-secondary btn-sl-sm">Deactivate</button>
+                  </form>
+                {% elif sub.status == 'inactive' %}
+                  <form method="post" action="{{ url_for('subscribers.toggle_status', subscriber_id=sub.id) }}" style="margin: 0;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                    <input type="hidden" name="action" value="reactivate" />
+                    <button type="submit" class="btn-sl btn-sl-secondary btn-sl-sm">Reactivate</button>
+                  </form>
+                {% endif %}
+
+                <form
+                  method="post"
+                  action="{{ url_for('subscribers.delete', subscriber_id=sub.id) }}"
+                  data-confirm="Delete subscriber {{ sub.email }} permanently? Historical recipient records will also be removed."
+                  style="margin: 0;"
+                >
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                  <button type="submit" class="btn-sl btn-sl-danger btn-sl-sm">Delete</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if pagination.pages > 1 %}
+      <div class="panel-card-header" style="border-top: 1px solid var(--border-default); border-bottom: 0;">
+        <div style="font-size: 12px; color: var(--text-muted);">
+          Showing page {{ pagination.page }} of {{ pagination.pages }} ({{ pagination.total }} matching contacts)
+        </div>
+        <div style="display: flex; gap: 6px;">
+          {% if pagination.has_prev %}
+            <a
+              href="{{ url_for('subscribers.index', page=pagination.prev_num, q=q, status=status, segment_id=selected_segment_id, sort=sort) }}"
+              class="btn-sl btn-sl-secondary btn-sl-sm"
+            >Previous</a>
+          {% endif %}
+          {% if pagination.has_next %}
+            <a
+              href="{{ url_for('subscribers.index', page=pagination.next_num, q=q, status=status, segment_id=selected_segment_id, sort=sort) }}"
+              class="btn-sl btn-sl-secondary btn-sl-sm"
+            >Next</a>
+          {% endif %}
+        </div>
+      </div>
+    {% endif %}
+  {% else %}
+    {% if q or (status and status != 'all') or selected_segment_id %}
+      {{ empty_state(
+        "No matching subscribers",
+        "Try clearing your search query or status filter to view all contacts.",
+        url_for('subscribers.index'),
+        "Clear filters"
+      ) }}
+    {% else %}
+      {{ empty_state(
+        "No subscribers yet",
+        "Add an opted-in subscriber manually or import a validated CSV list to begin building your audience.",
+        url_for('subscribers.create'),
+        "Add first subscriber"
+      ) }}
+    {% endif %}
+  {% endif %}
+</section>
+{% endblock %}

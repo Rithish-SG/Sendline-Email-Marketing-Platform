@@ -1,0 +1,130 @@
+{% extends "layouts/base.html" %}
+{% from "components/macros.html" import render_field %}
+
+{% block title %}Import Subscribers{% endblock %}
+{% block breadcrumb %}
+  <a href="{{ url_for('subscribers.index') }}" style="color: var(--text-muted);">Subscribers</a>
+  <span>/</span>
+  <span>Import CSV</span>
+{% endblock %}
+
+{% block content %}
+<div class="page-header-row">
+  <div>
+    <h1 class="page-title">Import Subscribers from CSV</h1>
+    <p class="page-subtitle">Upload a UTF-8 CSV file of explicitly opted-in contacts with automatic deduplication and validation.</p>
+  </div>
+  <div class="page-actions">
+    <a href="{{ url_for('subscribers.download_sample_csv') }}" class="btn-sl btn-sl-secondary">Download sample CSV</a>
+    <a href="{{ url_for('subscribers.index') }}" class="btn-sl btn-sl-secondary">Back to subscribers</a>
+  </div>
+</div>
+
+{% if summary %}
+<section class="panel-card">
+  <div class="panel-card-header">
+    <div>
+      <h2 class="section-title">Import Summary</h2>
+      <p class="section-subtitle">Processed {{ summary.total_rows }} non-empty data row(s)</p>
+    </div>
+  </div>
+  <div class="panel-card-body">
+    <div class="kpi-grid-5">
+      <div class="kpi-card">
+        <div class="kpi-label">Added</div>
+        <div class="kpi-value" style="color: var(--status-success-text);">{{ summary.created }}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Updated</div>
+        <div class="kpi-value">{{ summary.updated }}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Duplicates Skipped</div>
+        <div class="kpi-value">{{ summary.skipped_duplicate }}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Unsubscribed Preserved</div>
+        <div class="kpi-value">{{ summary.skipped_unsubscribed }}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Invalid Rows</div>
+        <div class="kpi-value" style="color: {% if summary.invalid_count %}var(--status-danger-text){% else %}var(--text-primary){% endif %};">{{ summary.invalid_count }}</div>
+      </div>
+    </div>
+
+    {% if summary.errors %}
+      <div style="margin-top: 16px; padding: 12px 16px; border-radius: var(--radius-md); border: 1px solid var(--status-warning-border); background: var(--status-warning-bg);">
+        <div style="font-size: 13px; font-weight: 600; color: var(--status-warning-text); margin-bottom: 6px;">Row Validation Warnings (first {{ summary.errors|length }})</div>
+        <ul style="margin: 0; padding-left: 18px; font-size: 12px; color: var(--status-warning-text);">
+          {% for err in summary.errors %}
+            <li>{{ err }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
+<div class="grid-2-1">
+  <section class="panel-card">
+    <div class="panel-card-header">
+      <h2 class="section-title">Upload CSV File</h2>
+    </div>
+    <div class="panel-card-body">
+      <form method="post" action="{{ url_for('subscribers.import_csv') }}" enctype="multipart/form-data" data-submit-loading="Importing CSV..." novalidate>
+        {{ form.hidden_tag() }}
+
+        <div class="form-group-sl">
+          {{ form.csv_file.label(class="form-label-sl") }}
+          {{ form.csv_file(class="form-control-sl", accept=".csv,text/csv") }}
+          {% for err in form.csv_file.errors %}
+            <div class="form-error-sl" role="alert">{{ err }}</div>
+          {% endfor %}
+          <div class="form-help-sl">Maximum file size: {{ config.MAX_CSV_UPLOAD_MB }} MB · Maximum 10,000 rows per upload.</div>
+        </div>
+
+        {{ render_field(form.default_consent_source, help_text="Applied when the CSV does not include a consent_source column.") }}
+
+        <div class="form-group-sl">
+          {{ form.duplicate_mode.label(class="form-label-sl") }}
+          {{ form.duplicate_mode(class="form-select-sl") }}
+        </div>
+
+        <div class="form-group-sl">
+          {{ form.segment_id.label(class="form-label-sl") }}
+          {{ form.segment_id(class="form-select-sl") }}
+        </div>
+
+        <div class="form-group-sl" style="padding: 12px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-canvas);">
+          <label class="form-check-sl">
+            {{ form.opt_in_attested() }}
+            <span>{{ form.opt_in_attested.label.text }}</span>
+          </label>
+          {% for err in form.opt_in_attested.errors %}
+            <div class="form-error-sl" role="alert">{{ err }}</div>
+          {% endfor %}
+        </div>
+
+        <button type="submit" class="btn-sl btn-sl-primary">Import subscribers</button>
+      </form>
+    </div>
+  </section>
+
+  <aside class="panel-card" style="align-self: start;">
+    <div class="panel-card-header">
+      <h2 class="section-title">Expected CSV Format</h2>
+    </div>
+    <div class="panel-card-body" style="font-size: 13px; color: var(--text-secondary);">
+      <p style="margin-top: 0;">Required column: <span class="font-mono">email</span></p>
+      <p>Optional columns: <span class="font-mono">first_name</span>, <span class="font-mono">last_name</span>, <span class="font-mono">company</span>, <span class="font-mono">consent_source</span>, <span class="font-mono">notes</span></p>
+      <pre style="margin: 12px 0 0; padding: 12px; background: var(--bg-subtle); border: 1px solid var(--border-default); border-radius: var(--radius-md); font-size: 12px; overflow-x: auto;">email,first_name,last_name,company
+alex@example.com,Alex,Rivera,Northwind
+priya@example.com,Priya,Nair,Beacon</pre>
+      <p style="margin: 12px 0 0; font-size: 12px; color: var(--text-muted);">
+        Previously unsubscribed contacts are never silently re-subscribed during CSV import.
+      </p>
+    </div>
+  </aside>
+</div>
+{% endblock %}

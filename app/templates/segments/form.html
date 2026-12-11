@@ -1,0 +1,43 @@
+{% extends "layouts/base.html" %}
+{% from "components/macros.html" import render_field %}
+
+{% block title %}{% if is_edit %}Edit Segment{% else %}Create Segment{% endif %}{% endblock %}
+{% block breadcrumb %}
+  <a href="{{ url_for('segments.index') }}" style="color: var(--text-muted);">Segments</a>
+  <span>/</span>
+  <span>{% if is_edit %}Edit{% else %}New{% endif %}</span>
+{% endblock %}
+
+{% block content %}
+<div class="page-header-row">
+  <div>
+    <h1 class="page-title">{% if is_edit %}Edit Segment{% else %}Create Segment{% endif %}</h1>
+    <p class="page-subtitle">Define a clear audience label before assigning subscribers.</p>
+  </div>
+  <div class="page-actions">
+    <a href="{{ url_for('segments.index') }}" class="btn-sl btn-sl-secondary">Back to segments</a>
+  </div>
+</div>
+
+<section class="panel-card" style="max-width: 640px;">
+  <div class="panel-card-body">
+    <form
+      method="post"
+      action="{% if is_edit %}{{ url_for('segments.edit', segment_id=segment.id) }}{% else %}{{ url_for('segments.create') }}{% endif %}"
+      data-submit-loading="Saving segment..."
+      novalidate
+    >
+      {{ form.hidden_tag() }}
+      {{ render_field(form.name, placeholder="e.g. Product Updates Opt-in") }}
+      {{ render_field(form.description, placeholder="Optional description of who belongs in this segment") }}
+
+      <div style="display: flex; gap: 8px; margin-top: 20px;">
+        <button type="submit" class="btn-sl btn-sl-primary">
+          {% if is_edit %}Save changes{% else %}Create segment{% endif %}
+        </button>
+        <a href="{{ url_for('segments.index') }}" class="btn-sl btn-sl-secondary">Cancel</a>
+      </div>
+    </form>
+  </div>
+</section>
+{% endblock %}

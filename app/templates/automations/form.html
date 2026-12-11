@@ -1,0 +1,74 @@
+{% extends "layouts/base.html" %}
+{% from "components/macros.html" import render_field %}
+
+{% block title %}{% if is_edit %}Edit Sequence{% else %}Create Sequence{% endif %}{% endblock %}
+{% block breadcrumb %}
+  <a href="{{ url_for('automations.index') }}" style="color: var(--text-muted);">Automations</a>
+  <span>/</span>
+  <span>{% if is_edit %}{{ sequence.name }}{% else %}New{% endif %}</span>
+{% endblock %}
+
+{% block content %}
+<div class="page-header-row">
+  <div>
+    <h1 class="page-title">{% if is_edit %}Edit Automation Sequence{% else %}Create Automation Sequence{% endif %}</h1>
+    <p class="page-subtitle">Define how opted-in subscribers enter this sequence before adding ordered email steps.</p>
+  </div>
+  <div class="page-actions">
+    <a href="{{ url_for('automations.index') }}" class="btn-sl btn-sl-secondary">Back to automations</a>
+  </div>
+</div>
+
+<section class="panel-card" style="max-width: 680px;">
+  <div class="panel-card-body">
+    <form
+      method="post"
+      action="{% if is_edit %}{{ url_for('automations.edit', sequence_id=sequence.id) }}{% else %}{{ url_for('automations.create') }}{% endif %}"
+      data-submit-loading="Saving sequence..."
+      novalidate
+    >
+      {{ form.hidden_tag() }}
+      {{ render_field(form.name, placeholder="e.g. New Subscriber Welcome Series") }}
+      {{ render_field(form.description, placeholder="Optional note explaining sequence purpose") }}
+
+      <div class="form-group-sl">
+        {{ form.trigger_type.label(class="form-label-sl") }}
+        {{ form.trigger_type(class="form-select-sl", id="seq-trigger-type") }}
+      </div>
+
+      <div class="form-group-sl" id="seq-segment-wrap">
+        {{ form.trigger_segment_id.label(class="form-label-sl") }}
+        {{ form.trigger_segment_id(class="form-select-sl") }}
+        {% for err in form.trigger_segment_id.errors %}
+          <div class="form-error-sl" role="alert">{{ err }}</div>
+        {% endfor %}
+        <div class="form-help-sl">Required when trigger is set to "When a subscriber joins a specific segment".</div>
+      </div>
+
+      <div style="display: flex; gap: 8px; margin-top: 20px;">
+        <button type="submit" class="btn-sl btn-sl-primary">
+          {% if is_edit %}Save sequence{% else %}Create sequence{% endif %}
+        </button>
+        <a href="{{ url_for('automations.index') }}" class="btn-sl btn-sl-secondary">Cancel</a>
+      </div>
+    </form>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const triggerSelect = document.getElementById("seq-trigger-type");
+  const segWrap = document.getElementById("seq-segment-wrap");
+  function syncTrigger() {
+    if (!triggerSelect || !segWrap) return;
+    segWrap.style.opacity = triggerSelect.value === "segment_joined" ? "1" : "0.55";
+  }
+  if (triggerSelect) {
+    triggerSelect.addEventListener("change", syncTrigger);
+    syncTrigger();
+  }
+})();
+</script>
+{% endblock %}

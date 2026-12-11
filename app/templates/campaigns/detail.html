@@ -1,0 +1,326 @@
+{% extends "layouts/base.html" %}
+{% from "components/macros.html" import render_field, status_badge, empty_state %}
+
+{% block title %}{{ campaign.name }}{% endblock %}
+{% block breadcrumb %}
+  <a href="{{ url_for('campaigns.index') }}" style="color: var(--text-muted);">Campaigns</a>
+  <span>/</span>
+  <span>{{ campaign.name }}</span>
+{% endblock %}
+
+{% block content %}
+<div class="page-header-row">
+  <div>
+    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+      <h1 class="page-title">{{ campaign.name }}</h1>
+      {% if campaign.status == 'sent' %}
+        {{ status_badge("Sent", "success") }}
+      {% elif campaign.status in ('scheduled', 'paused') %}
+        {{ status_badge(campaign.status|capitalize, "warning") }}
+      {% elif campaign.status == 'failed' %}
+        {{ status_badge("Failed", "danger") }}
+      {% else %}
+        {{ status_badge(campaign.status|capitalize, "neutral") }}
+      {% endif %}
+
+      {% if user_settings and not user_settings.test_mode_enabled %}
+        {{ status_badge("Live Delivery Active", "info") }}
+      {% else %}
+        {{ status_badge("SMTP Test Mode", "warning") }}
+      {% endif %}
+    </div>
+    <p class="page-subtitle">Subject: <strong>{{ campaign.subject }}</strong></p>
+  </div>
+
+  <div class="page-actions">
+    {% if campaign.status in ('sent', 'failed') %}
+      <a href="{{ url_for('analytics.campaign_report', campaign_id=campaign.id) }}" class="btn-sl btn-sl-primary">View full report</a>
+    {% endif %}
+    {% if campaign.is_editable %}
+      <a href="{{ url_for('campaigns.edit', campaign_id=campaign.id) }}" class="btn-sl btn-sl-secondary">Edit content</a>
+    {% endif %}
+    <a href="{{ url_for('campaigns.index') }}" class="btn-sl btn-sl-secondary">All campaigns</a>
+  </div>
+</div>
+
+{% if user_settings and not user_settings.has_compliance_address %}
+<div class="alert-sl alert-sl--warning" role="alert">
+  <div>
+    <strong>Compliance Reminder:</strong> Your workspace has no physical mailing address configured yet. Configure it in <a href="{{ url_for('auth.settings') }}">Settings</a> before live sending.
+  </div>
+</div>
+{% endif %}
+
+{% if user_settings and user_settings.test_mode_enabled %}
+<div class="alert-sl alert-sl--info">
+  <div>
+    <strong>Safe Delivery Active:</strong> SMTP Test Mode will redirect outgoing campaign sends to
+    <span class="font-mono">{{ user_settings.test_recipient_email or current_user.email }}</span> instead of external subscriber addresses.
+  </div>
+</div>
+{% endif %}
+
+<!-- Audience Eligibility Summary -->
+<div class="kpi-grid-5" style="grid-template-columns: repeat(4, minmax(0, 1fr));">
+  <div class="kpi-card">
+    <div class="kpi-label">Eligible Recipients</div>
+    <div class="kpi-value" style="color: var(--status-success-text);">{{ eligible|length }}</div>
+    <div class="kpi-meta">Opted-in &amp; subscribed</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Suppressed / Excluded</div>
+    <div class="kpi-value">{{ suppressed|length }}</div>
+    <div class="kpi-meta">Unsubscribed or inactive</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Delivered</div>
+    <div class="kpi-value">{{ campaign.sent_count }}</div>
+    <div class="kpi-meta">{{ campaign.failed_count }} failed · {{ campaign.skipped_count }} skipped</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Scheduled / Sent At</div>
+    <div class="kpi-value" style="font-size: 16px; margin-top: 10px;">
+      {% if campaign.sent_at %}
+        {{ campaign.sent_at.strftime('%Y-%m-%d %H:%M') }}
+      {% elif campaign.scheduled_at %}
+        {{ campaign.scheduled_at.strftime('%Y-%m-%d %H:%M') }}
+      {% else %}
+        Not scheduled
+      {% endif %}
+    </div>
+    <div class="kpi-meta">UTC timestamps</div>
+  </div>
+</div>
+
+<div class="grid-2-1">
+  <!-- Left: Sandboxed Email Preview + Audience Sample -->
+  <div style="display: flex; flex-direction: column; gap: 16px;">
+    <section class="panel-card">
+      <div class="panel-card-header">
+        <div>
+          <h2 class="section-title">Email Content Preview</h2>
+          <p class="section-subtitle">Includes auto-injected compliance footer and unsubscribe link</p>
+        </div>
+        <div style="display: flex; gap: 6px;">
+          <button type="button" class="btn-sl btn-sl-secondary btn-sl-sm" data-camp-preview="html">HTML</button>
+          <button type="button" class="btn-sl btn-sl-secondary btn-sl-sm" data-camp-preview="text">Plain Text</button>
+        </div>
+      </div>
+      <div class="panel-card-body" style="background: var(--bg-canvas);">
+        <div id="camp-preview-html">
+          <iframe
+            sandbox=""
+            title="Campaign HTML preview"
+            srcdoc="{{ preview_srcdoc }}"
+            style="width: 100%; height: 460px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: #ffffff;"
+          ></iframe>
+        </div>
+        <div id="camp-preview-text" style="display: none;">
+          <pre class="font-mono" style="margin: 0; padding: 16px; background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-md); white-space: pre-wrap; font-size: 12px;">{{ preview_text }}</pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel-card">
+      <div class="panel-card-header">
+        <div>
+          <h2 class="section-title">Audience Preview</h2>
+          <p class="section-subtitle">
+            {% if campaign.audience_type == 'all_subscribed' %}
+              Target: All active subscribed contacts
+            {% elif campaign.segment %}
+              Target Segment: {{ campaign.segment.name }}
+            {% else %}
+              Target Segment: Not assigned
+            {% endif %}
+          </p>
+        </div>
+      </div>
+      <div class="panel-card-body">
+        {% if eligible %}
+          <p style="margin: 0 0 10px 0; font-size: 13px; color: var(--text-secondary);">
+            Showing {{ [eligible|length, 10]|min }} of {{ eligible|length }} eligible subscribed contact(s):
+          </p>
+          <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+            {% for sub in eligible[:10] %}
+              <span class="status-badge status-badge--success font-mono">{{ sub.email }}</span>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p style="margin: 0; font-size: 13px; color: var(--status-warning-text);">
+            No eligible opted-in subscribers match this audience yet. Add subscribers or assign members to the selected segment before sending.
+          </p>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+
+  <!-- Right: Test Send, Confirm Send, Schedule & Lifecycle Actions -->
+  <div style="display: flex; flex-direction: column; gap: 16px;">
+    <!-- 1. Test Email Card -->
+    <section class="panel-card">
+      <div class="panel-card-header">
+        <h2 class="section-title">Send Test Email</h2>
+      </div>
+      <div class="panel-card-body">
+        <form method="post" action="{{ url_for('campaigns.test_send', campaign_id=campaign.id) }}" data-submit-loading="Sending test...">
+          {{ test_form.hidden_tag() }}
+          {{ render_field(test_form.test_email, placeholder="qa-inbox@example.com") }}
+          <button type="submit" class="btn-sl btn-sl-secondary" style="width: 100%;">Send test preview</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- 2. Explicit Confirmation Send Card -->
+    {% if campaign.status in ('draft', 'scheduled', 'paused', 'failed') %}
+    <section class="panel-card">
+      <div class="panel-card-header">
+        <div>
+          <h2 class="section-title">Confirm &amp; Send Now</h2>
+          <p class="section-subtitle">Dispatches to {{ eligible|length }} eligible subscriber(s)</p>
+        </div>
+      </div>
+      <div class="panel-card-body">
+        <form method="post" action="{{ url_for('campaigns.send_now', campaign_id=campaign.id) }}" data-submit-loading="Sending campaign...">
+          {{ confirm_form.hidden_tag() }}
+          <div class="form-group-sl">
+            <label class="form-check-sl">
+              {{ confirm_form.confirm_send() }}
+              <span>{{ confirm_form.confirm_send.label.text }}</span>
+            </label>
+          </div>
+          <button
+            type="submit"
+            class="btn-sl btn-sl-primary"
+            style="width: 100%;"
+            {% if not eligible %}disabled{% endif %}
+          >
+            Send campaign ({{ eligible|length }} recipient{{ '' if eligible|length == 1 else 's' }})
+          </button>
+        </form>
+      </div>
+    </section>
+    {% endif %}
+
+    <!-- 3. Scheduling & State Transitions -->
+    <section class="panel-card">
+      <div class="panel-card-header">
+        <h2 class="section-title">Schedule &amp; Lifecycle</h2>
+      </div>
+      <div class="panel-card-body" style="display: flex; flex-direction: column; gap: 12px;">
+        {% if campaign.status in ('draft', 'paused') %}
+          <form method="post" action="{{ url_for('campaigns.schedule', campaign_id=campaign.id) }}" data-submit-loading="Scheduling...">
+            {{ schedule_form.hidden_tag() }}
+            <div class="form-group-sl">
+              {{ schedule_form.scheduled_at.label(class="form-label-sl") }}
+              {{ schedule_form.scheduled_at(class="form-control-sl", type="datetime-local") }}
+              <div class="form-help-sl">Executed by <span class="font-mono">flask run-scheduler</span> or manual trigger.</div>
+            </div>
+            <button type="submit" class="btn-sl btn-sl-secondary" style="width: 100%;" {% if not eligible %}disabled{% endif %}>
+              Schedule send
+            </button>
+          </form>
+        {% endif %}
+
+        {% if campaign.status == 'scheduled' %}
+          <form method="post" action="{{ url_for('campaigns.pause', campaign_id=campaign.id) }}" style="margin: 0;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <button type="submit" class="btn-sl btn-sl-secondary" style="width: 100%;">Pause scheduled send</button>
+          </form>
+        {% elif campaign.status == 'paused' %}
+          <form method="post" action="{{ url_for('campaigns.resume_draft', campaign_id=campaign.id) }}" style="margin: 0;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <button type="submit" class="btn-sl btn-sl-secondary" style="width: 100%;">Move back to draft</button>
+          </form>
+        {% endif %}
+
+        {% if campaign.status in ('draft', 'scheduled', 'paused') %}
+          <form
+            method="post"
+            action="{{ url_for('campaigns.cancel', campaign_id=campaign.id) }}"
+            data-confirm="Cancel campaign '{{ campaign.name }}'?"
+            style="margin: 0;"
+          >
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <button type="submit" class="btn-sl btn-sl-danger" style="width: 100%;">Cancel campaign</button>
+          </form>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- Recipient Delivery Results Table -->
+<section class="panel-card">
+  <div class="panel-card-header">
+    <div>
+      <h2 class="section-title">Recipient Delivery Status</h2>
+      <p class="section-subtitle">Per-recipient send results and SMTP error details (up to 100 shown)</p>
+    </div>
+  </div>
+
+  {% if recipients %}
+    <div class="table-wrap-sl">
+      <table class="data-table-sl">
+        <thead>
+          <tr>
+            <th>Subscriber Email</th>
+            <th>Delivered To</th>
+            <th>Status</th>
+            <th>Attempts</th>
+            <th>Sent At</th>
+            <th>Error / Details</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for rec in recipients %}
+          <tr>
+            <td class="font-mono" style="font-size: 12px;">{{ rec.recipient_email }}</td>
+            <td class="font-mono" style="font-size: 12px; color: var(--text-secondary);">{{ rec.delivered_to_email or '—' }}</td>
+            <td>
+              {% if rec.status == 'sent' %}
+                {{ status_badge("Sent", "success") }}
+              {% elif rec.status == 'failed' %}
+                {{ status_badge("Failed", "danger") }}
+              {% elif rec.status.startswith('skipped') %}
+                {{ status_badge("Skipped", "neutral") }}
+              {% else %}
+                {{ status_badge(rec.status|capitalize, "warning") }}
+              {% endif %}
+            </td>
+            <td class="tabular-nums">{{ rec.attempts }}</td>
+            <td class="font-mono tabular-nums" style="font-size: 12px; color: var(--text-muted);">
+              {{ rec.sent_at.strftime('%Y-%m-%d %H:%M') if rec.sent_at else '—' }}
+            </td>
+            <td style="font-size: 12px; color: {% if rec.error_message %}var(--status-danger-text){% else %}var(--text-muted){% endif %};">
+              {{ rec.error_message or (rec.provider_message_id or '—') }}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    {{ empty_state(
+      "No deliveries recorded yet",
+      "Once you confirm and send this campaign, every recipient's delivery state will appear here."
+    ) }}
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const htmlEl = document.getElementById("camp-preview-html");
+  const textEl = document.getElementById("camp-preview-text");
+  document.querySelectorAll("[data-camp-preview]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const mode = btn.getAttribute("data-camp-preview");
+      if (htmlEl) htmlEl.style.display = mode === "html" ? "block" : "none";
+      if (textEl) textEl.style.display = mode === "text" ? "block" : "none";
+    });
+  });
+})();
+</script>
+{% endblock %}

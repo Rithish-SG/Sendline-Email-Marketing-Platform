@@ -1,0 +1,162 @@
+{% extends "layouts/base.html" %}
+{% from "components/macros.html" import status_badge, empty_state %}
+
+{% block title %}Reports{% endblock %}
+{% block breadcrumb %}Reports{% endblock %}
+
+{% block content %}
+<div class="page-header-row">
+  <div>
+    <h1 class="page-title">Campaign Reports</h1>
+    <p class="page-subtitle">Delivery outcomes, estimated opens, tracked clicks, and exportable recipient audits.</p>
+  </div>
+  <div class="page-actions">
+    <a href="{{ url_for('campaigns.create') }}" class="btn-sl btn-sl-primary">Create campaign</a>
+  </div>
+</div>
+
+<!-- Privacy & Tracking Accuracy Caveat -->
+<div class="alert-sl alert-sl--info">
+  <div>
+    <strong>Measurement Note:</strong> Open rates are estimates derived from a 1×1 tracking pixel and are affected by email client image blocking, Apple Mail Privacy Protection, and image proxies. Link click counts reflect verified redirect events.
+  </div>
+</div>
+
+<!-- Account-wide Summary KPIs -->
+<div class="kpi-grid-5">
+  <div class="kpi-card">
+    <div class="kpi-label">Completed / Failed</div>
+    <div class="kpi-value">{{ summary.total_campaigns }}</div>
+    <div class="kpi-meta">Executed campaigns</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Emails Delivered</div>
+    <div class="kpi-value">{{ summary.total_delivered }}</div>
+    <div class="kpi-meta">{{ summary.total_failed }} failed attempts</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Est. Unique Opens</div>
+    <div class="kpi-value">{{ summary.total_unique_opens }}</div>
+    <div class="kpi-meta">Pixel-based estimate</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Est. Open Rate</div>
+    <div class="kpi-value">{% if summary.est_open_rate is not none %}{{ summary.est_open_rate }}%{% else %}—{% endif %}</div>
+    <div class="kpi-meta">Unique opens / delivered</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Click Rate</div>
+    <div class="kpi-value">{% if summary.click_rate is not none %}{{ summary.click_rate }}%{% else %}—{% endif %}</div>
+    <div class="kpi-meta">{{ summary.total_unique_clicks }} unique clickers</div>
+  </div>
+</div>
+
+<section class="panel-card">
+  <div class="panel-card-header">
+    <form method="get" action="{{ url_for('analytics.index') }}" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%;">
+      <input
+        type="search"
+        name="q"
+        value="{{ q }}"
+        placeholder="Search campaign name or subject..."
+        class="form-control-sl"
+        style="max-width: 260px;"
+      />
+      <select name="status" class="form-select-sl" style="max-width: 190px;">
+        <option value="sent_or_failed" {% if status == 'sent_or_failed' %}selected{% endif %}>Sent &amp; Failed</option>
+        <option value="sent" {% if status == 'sent' %}selected{% endif %}>Sent only</option>
+        <option value="failed" {% if status == 'failed' %}selected{% endif %}>Failed only</option>
+        <option value="all" {% if status == 'all' %}selected{% endif %}>All campaigns</option>
+      </select>
+      <button type="submit" class="btn-sl btn-sl-secondary">Filter</button>
+      {% if q or status != 'sent_or_failed' %}
+        <a href="{{ url_for('analytics.index') }}" class="btn-sl btn-sl-secondary">Reset</a>
+      {% endif %}
+    </form>
+  </div>
+
+  {% if campaigns %}
+    <div class="table-wrap-sl">
+      <table class="data-table-sl">
+        <thead>
+          <tr>
+            <th>Campaign</th>
+            <th>Status</th>
+            <th>Mode</th>
+            <th style="text-align: right;">Delivered</th>
+            <th style="text-align: right;">Failed</th>
+            <th style="text-align: right;">Est. Open %</th>
+            <th style="text-align: right;">Click %</th>
+            <th>Sent Date</th>
+            <th style="text-align: right;">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for camp in campaigns %}
+          <tr>
+            <td>
+              <a href="{{ url_for('analytics.campaign_report', campaign_id=camp.id) }}" style="font-weight: 500;">
+                {{ camp.name }}
+              </a>
+              <div style="font-size: 12px; color: var(--text-muted);">{{ camp.subject }}</div>
+            </td>
+            <td>
+              {% if camp.status == 'sent' %}
+                {{ status_badge("Sent", "success") }}
+              {% elif camp.status == 'failed' %}
+                {{ status_badge("Failed", "danger") }}
+              {% else %}
+                {{ status_badge(camp.status|capitalize, "neutral") }}
+              {% endif %}
+            </td>
+            <td>{{ status_badge("Test" if camp.send_mode == 'test' else "Live", "warning" if camp.send_mode == 'test' else "info") }}</td>
+            <td class="tabular-nums" style="text-align: right;">{{ camp.sent_count }}</td>
+            <td class="tabular-nums" style="text-align: right;">{{ camp.failed_count }}</td>
+            <td class="tabular-nums" style="text-align: right;">
+              {% if camp.estimated_open_rate is not none %}
+                {{ camp.estimated_open_rate }}% <span style="color: var(--text-muted);">({{ camp.unique_opens }})</span>
+              {% else %}—{% endif %}
+            </td>
+            <td class="tabular-nums" style="text-align: right;">
+              {% if camp.click_rate is not none %}
+                {{ camp.click_rate }}% <span style="color: var(--text-muted);">({{ camp.unique_clicks }})</span>
+              {% else %}—{% endif %}
+            </td>
+            <td class="font-mono tabular-nums" style="font-size: 12px; color: var(--text-muted);">
+              {{ camp.sent_at.strftime('%Y-%m-%d %H:%M') if camp.sent_at else '—' }}
+            </td>
+            <td style="text-align: right; white-space: nowrap;">
+              <div style="display: inline-flex; gap: 6px;">
+                <a href="{{ url_for('analytics.campaign_report', campaign_id=camp.id) }}" class="btn-sl btn-sl-secondary btn-sl-sm">View report</a>
+                <a href="{{ url_for('analytics.export_campaign_csv', campaign_id=camp.id) }}" class="btn-sl btn-sl-secondary btn-sl-sm">CSV</a>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if pagination.pages > 1 %}
+      <div class="panel-card-header" style="border-top: 1px solid var(--border-default); border-bottom: 0;">
+        <div style="font-size: 12px; color: var(--text-muted);">Page {{ pagination.page }} of {{ pagination.pages }}</div>
+        <div style="display: flex; gap: 6px;">
+          {% if pagination.has_prev %}
+            <a href="{{ url_for('analytics.index', page=pagination.prev_num, q=q, status=status) }}" class="btn-sl btn-sl-secondary btn-sl-sm">Previous</a>
+          {% endif %}
+          {% if pagination.has_next %}
+            <a href="{{ url_for('analytics.index', page=pagination.next_num, q=q, status=status) }}" class="btn-sl btn-sl-secondary btn-sl-sm">Next</a>
+          {% endif %}
+        </div>
+      </div>
+    {% endif %}
+  {% else %}
+    {{ empty_state(
+      "No sent campaigns to report yet",
+      "Create and send a campaign (in SMTP Test Mode or Live Mode) to review real recipient delivery, open estimates, and link clicks.",
+      url_for('campaigns.index'),
+      "Go to campaigns"
+    ) }}
+  {% endif %}
+</section>
+{% endblock %}

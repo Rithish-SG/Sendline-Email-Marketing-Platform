@@ -1,0 +1,97 @@
+{% extends "layouts/base.html" %}
+{% from "components/macros.html" import status_badge %}
+
+{% block title %}Preview — {{ template.name }}{% endblock %}
+{% block breadcrumb %}
+  <a href="{{ url_for('email_templates.index') }}" style="color: var(--text-muted);">Templates</a>
+  <span>/</span>
+  <span>{{ template.name }}</span>
+{% endblock %}
+
+{% block content %}
+<div class="page-header-row">
+  <div>
+    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+      <h1 class="page-title">{{ template.name }}</h1>
+      {{ status_badge(template.category|capitalize, "neutral") }}
+      {% if template.is_starter %}{{ status_badge("Starter", "info") }}{% endif %}
+    </div>
+    <p class="page-subtitle">Sample preview populated with placeholder contact data (<span class="font-mono">Alex Rivera</span>).</p>
+  </div>
+  <div class="page-actions">
+    <a href="{{ url_for('campaigns.create', template_id=template.id) }}" class="btn-sl btn-sl-primary">Use in campaign</a>
+    <a href="{{ url_for('email_templates.edit', template_id=template.id) }}" class="btn-sl btn-sl-secondary">Edit template</a>
+    <form method="post" action="{{ url_for('email_templates.duplicate', template_id=template.id) }}" style="margin: 0;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <button type="submit" class="btn-sl btn-sl-secondary">Duplicate</button>
+    </form>
+    <form
+      method="post"
+      action="{{ url_for('email_templates.delete', template_id=template.id) }}"
+      data-confirm="Delete template '{{ template.name }}'?"
+      style="margin: 0;"
+    >
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <button type="submit" class="btn-sl btn-sl-danger">Delete</button>
+    </form>
+  </div>
+</div>
+
+<section class="panel-card">
+  <div class="panel-card-header">
+    <div>
+      <div style="font-size: 13px;"><strong>Subject:</strong> {{ rendered_subject }}</div>
+      {% if rendered_preheader %}
+        <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">Preheader: {{ rendered_preheader }}</div>
+      {% endif %}
+    </div>
+    <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+      <button type="button" class="btn-sl btn-sl-secondary btn-sl-sm" data-preview-mode="html">HTML View</button>
+      <button type="button" class="btn-sl btn-sl-secondary btn-sl-sm" data-preview-mode="text">Plain Text</button>
+      <button type="button" class="btn-sl btn-sl-secondary btn-sl-sm" data-preview-width="100%">Desktop Width</button>
+      <button type="button" class="btn-sl btn-sl-secondary btn-sl-sm" data-preview-width="375px">Mobile (375px)</button>
+    </div>
+  </div>
+  <div class="panel-card-body" style="background: var(--bg-canvas);">
+    <div id="html-preview-wrap" style="display: flex; justify-content: center;">
+      <iframe
+        id="preview-iframe"
+        sandbox=""
+        title="Template HTML preview"
+        srcdoc="{{ preview_srcdoc }}"
+        style="width: 100%; max-width: 720px; height: 540px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: #ffffff; transition: width 150ms ease;"
+      ></iframe>
+    </div>
+    <div id="text-preview-wrap" style="display: none;">
+      <pre class="font-mono" style="margin: 0; padding: 20px; background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-md); white-space: pre-wrap; font-size: 13px; line-height: 1.6;">{{ rendered_text }}</pre>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const htmlWrap = document.getElementById("html-preview-wrap");
+  const textWrap = document.getElementById("text-preview-wrap");
+  const iframe = document.getElementById("preview-iframe");
+
+  document.querySelectorAll("[data-preview-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const mode = btn.getAttribute("data-preview-mode");
+      htmlWrap.style.display = mode === "html" ? "flex" : "none";
+      textWrap.style.display = mode === "text" ? "block" : "none";
+    });
+  });
+
+  document.querySelectorAll("[data-preview-width]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const w = btn.getAttribute("data-preview-width");
+      htmlWrap.style.display = "flex";
+      textWrap.style.display = "none";
+      iframe.style.width = w;
+    });
+  });
+})();
+</script>
+{% endblock %}

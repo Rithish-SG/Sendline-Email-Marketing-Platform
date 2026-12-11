@@ -1,0 +1,151 @@
+{% extends "layouts/base.html" %}
+{% from "components/macros.html" import render_field %}
+
+{% block title %}{% if is_edit %}Edit Template{% else %}Create Template{% endif %}{% endblock %}
+{% block breadcrumb %}
+  <a href="{{ url_for('email_templates.index') }}" style="color: var(--text-muted);">Templates</a>
+  <span>/</span>
+  <span>{% if is_edit %}{{ template.name }}{% else %}New{% endif %}</span>
+{% endblock %}
+
+{% block content %}
+<div class="page-header-row">
+  <div>
+    <h1 class="page-title">{% if is_edit %}Edit Template{% else %}Create Email Template{% endif %}</h1>
+    <p class="page-subtitle">HTML is sanitized server-side on save; leave plain text blank to auto-generate from HTML.</p>
+  </div>
+  <div class="page-actions">
+    {% if is_edit %}
+      <a href="{{ url_for('email_templates.preview', template_id=template.id) }}" class="btn-sl btn-sl-secondary">Full preview</a>
+    {% endif %}
+    <a href="{{ url_for('email_templates.index') }}" class="btn-sl btn-sl-secondary">Back to templates</a>
+  </div>
+</div>
+
+<div class="grid-2-col">
+  <!-- Editor Form -->
+  <section class="panel-card">
+    <div class="panel-card-header">
+      <h2 class="section-title">Template Content</h2>
+    </div>
+    <div class="panel-card-body">
+      <form
+        id="template-editor-form"
+        method="post"
+        action="{% if is_edit %}{{ url_for('email_templates.edit', template_id=template.id) }}{% else %}{{ url_for('email_templates.create') }}{% endif %}"
+        data-submit-loading="Saving template..."
+        novalidate
+      >
+        {{ form.hidden_tag() }}
+        <div class="grid-2-col">
+          {{ render_field(form.name, placeholder="e.g. Monthly Digest") }}
+          <div class="form-group-sl">
+            {{ form.category.label(class="form-label-sl") }}
+            {{ form.category(class="form-select-sl") }}
+          </div>
+        </div>
+
+        {{ render_field(form.subject, placeholder="e.g. Monthly updates for {{first_name}}") }}
+        {{ render_field(form.preheader, placeholder="Optional inbox preview snippet") }}
+
+        <div class="form-group-sl">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+            {{ form.html_body.label(class="form-label-sl", style="margin-bottom: 0;") }}
+            <button type="button" id="refresh-live-preview" class="btn-sl btn-sl-secondary btn-sl-sm">Refresh preview</button>
+          </div>
+          {{ form.html_body(class="form-control-sl font-mono", rows="12", style="font-size: 12px;") }}
+          {% for err in form.html_body.errors %}
+            <div class="form-error-sl" role="alert">{{ err }}</div>
+          {% endfor %}
+          <div class="form-help-sl">
+            Supported tokens:
+            <span class="font-mono">{{ '{{first_name}}' }}</span>,
+            <span class="font-mono">{{ '{{last_name}}' }}</span>,
+            <span class="font-mono">{{ '{{email}}' }}</span>,
+            <span class="font-mono">{{ '{{company}}' }}</span>,
+            <span class="font-mono">{{ '{{sender_name}}' }}</span>,
+            <span class="font-mono">{{ '{{company_name}}' }}</span>
+          </div>
+        </div>
+
+        <div class="form-group-sl">
+          {{ form.text_body.label(class="form-label-sl") }}
+          {{ form.text_body(class="form-control-sl font-mono", rows="6", style="font-size: 12px;", placeholder="Optional — leave blank to auto-generate plain text from HTML on save") }}
+          {% for err in form.text_body.errors %}
+            <div class="form-error-sl" role="alert">{{ err }}</div>
+          {% endfor %}
+        </div>
+
+        <div style="display: flex; gap: 8px; margin-top: 20px;">
+          <button type="submit" class="btn-sl btn-sl-primary">Save template</button>
+          <a href="{{ url_for('email_templates.index') }}" class="btn-sl btn-sl-secondary">Cancel</a>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- Live Sandboxed Preview Pane -->
+  <section class="panel-card" style="align-self: start;">
+    <div class="panel-card-header">
+      <div>
+        <h2 class="section-title">Sanitized Preview</h2>
+        <p class="section-subtitle">Rendered via server sanitization inside a sandboxed iframe</p>
+      </div>
+    </div>
+    <div class="panel-card-body">
+      <div style="margin-bottom: 12px; padding: 10px 12px; background: var(--bg-canvas); border: 1px solid var(--border-default); border-radius: var(--radius-md); font-size: 12px;">
+        <span style="color: var(--text-muted);">Subject preview:</span>
+        <strong id="preview-subject-text">{{ form.subject.data or '—' }}</strong>
+      </div>
+      <iframe
+        id="template-preview-frame"
+        sandbox=""
+        title="Sanitized HTML email preview"
+        srcdoc="{{ sample_srcdoc }}"
+        style="width: 100%; height: 460px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: #ffffff;"
+      ></iframe>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const btn = document.getElementById("refresh-live-preview");
+  const htmlInput = document.getElementById("html_body");
+  const subjectInput = document.getElementById("subject");
+  const frame = document.getElementById("template-preview-frame");
+  const subjOut = document.getElementById("preview-subject-text");
+  const csrfInput = document.querySelector('#template-editor-form input[name="csrf_token"]');
+  if (!btn || !htmlInput || !frame || !csrfInput) return;
+
+  btn.addEventListener("click", async () => {
+    const prevText = btn.textContent;
+    btn.textContent = "Rendering...";
+    btn.disabled = true;
+    try {
+      const resp = await fetch("{{ url_for('email_templates.preview_render') }}", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRFToken": csrfInput.value
+        },
+        body: JSON.stringify({
+          html_body: htmlInput.value,
+          subject: subjectInput ? subjectInput.value : ""
+        })
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        frame.srcdoc = data.srcdoc;
+        if (subjOut) subjOut.textContent = data.subject || "—";
+      }
+    } finally {
+      btn.textContent = prevText;
+      btn.disabled = false;
+    }
+  });
+})();
+</script>
+{% endblock %}

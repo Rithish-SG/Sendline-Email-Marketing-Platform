@@ -1,0 +1,28 @@
+{% extends "layouts/auth.html" %}
+{% from "components/macros.html" import render_field %}
+
+{% block title %}Create account{% endblock %}
+
+{% block auth_content %}
+<div class="auth-header">
+  <h1 class="page-title">Create your account</h1>
+  <p class="page-subtitle">New accounts start in SMTP Test Mode so no live contacts are mailed accidentally.</p>
+</div>
+
+<form method="post" action="{{ url_for('auth.register') }}" data-submit-loading="Creating account..." novalidate>
+  {{ form.hidden_tag() }}
+  {{ render_field(form.username, placeholder="e.g. acme_marketing", help_text="3–80 characters: letters, numbers, hyphens, or underscores.", autocomplete="username") }}
+  {{ render_field(form.email, placeholder="you@company.com", autocomplete="email") }}
+  {{ render_field(form.full_name, placeholder="Optional display name", autocomplete="name") }}
+  {{ render_field(form.password, placeholder="Minimum 8 characters", autocomplete="new-password") }}
+  {{ render_field(form.confirm_password, placeholder="Re-enter password", autocomplete="new-password") }}
+
+  <button type="submit" class="btn-sl btn-sl-primary" style="width: 100%; padding: 10px 14px;">
+    Create account
+  </button>
+</form>
+
+<div class="auth-footer">
+  Already have an account? <a href="{{ url_for('auth.login') }}">Sign in</a>
+</div>
+{% endblock %}

@@ -1,0 +1,112 @@
+{% extends "layouts/base.html" %}
+{% from "components/macros.html" import status_badge, empty_state %}
+
+{% block title %}Automations{% endblock %}
+{% block breadcrumb %}Automations{% endblock %}
+
+{% block content %}
+<div class="page-header-row">
+  <div>
+    <h1 class="page-title">Automation Sequences</h1>
+    <p class="page-subtitle">Trigger ordered follow-up emails when contacts subscribe, join a segment, or are manually enrolled.</p>
+  </div>
+  <div class="page-actions">
+    <form method="post" action="{{ url_for('automations.run_due') }}" style="margin: 0;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <button type="submit" class="btn-sl btn-sl-secondary">Run due steps now</button>
+    </form>
+    <a href="{{ url_for('automations.create') }}" class="btn-sl btn-sl-primary">Create sequence</a>
+  </div>
+</div>
+
+<!-- Honest Worker & Scheduler Explanation -->
+<div class="alert-sl alert-sl--info">
+  <div>
+    <strong>Sequence Execution Worker:</strong>
+    {% if last_run %}
+      Last worker check <span class="font-mono">{{ last_run.started_at.strftime('%Y-%m-%d %H:%M UTC') }}</span>
+      (<span class="font-mono">{{ last_run.trigger_source }}</span>) — {{ last_run.notes or 'Completed' }}
+    {% else %}
+      Automation steps execute deterministically when due via <span class="font-mono">flask run-scheduler</span>, <span class="font-mono">scripts/run_scheduler.py</span>, or the "Run due steps now" button above.
+    {% endif %}
+  </div>
+</div>
+
+<section class="panel-card">
+  {% if sequences %}
+    <div class="table-wrap-sl">
+      <table class="data-table-sl">
+        <thead>
+          <tr>
+            <th>Sequence</th>
+            <th>Trigger</th>
+            <th>Status</th>
+            <th style="text-align: right;">Steps</th>
+            <th style="text-align: right;">Active</th>
+            <th style="text-align: right;">Completed</th>
+            <th>Updated</th>
+            <th style="text-align: right;">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for seq in sequences %}
+          <tr>
+            <td>
+              <a href="{{ url_for('automations.detail', sequence_id=seq.id) }}" style="font-weight: 500;">{{ seq.name }}</a>
+              {% if seq.description %}
+                <div style="font-size: 12px; color: var(--text-muted);">{{ seq.description }}</div>
+              {% endif %}
+            </td>
+            <td style="color: var(--text-secondary);">
+              {% if seq.trigger_type == 'subscriber_added' %}
+                New subscriber added
+              {% elif seq.trigger_type == 'segment_joined' %}
+                Joined segment: {{ seq.trigger_segment.name if seq.trigger_segment else '—' }}
+              {% else %}
+                Manual enrollment
+              {% endif %}
+            </td>
+            <td>
+              {% if seq.status == 'active' %}
+                {{ status_badge("Active", "success") }}
+              {% elif seq.status == 'paused' %}
+                {{ status_badge("Paused", "warning") }}
+              {% else %}
+                {{ status_badge("Draft", "neutral") }}
+              {% endif %}
+            </td>
+            <td class="tabular-nums" style="text-align: right;">{{ step_counts.get(seq.id, 0) }}</td>
+            <td class="tabular-nums" style="text-align: right;">{{ active_counts.get(seq.id, 0) }}</td>
+            <td class="tabular-nums" style="text-align: right;">{{ completed_counts.get(seq.id, 0) }}</td>
+            <td class="font-mono tabular-nums" style="font-size: 12px; color: var(--text-muted);">
+              {{ seq.updated_at.strftime('%Y-%m-%d') }}
+            </td>
+            <td style="text-align: right; white-space: nowrap;">
+              <div style="display: inline-flex; gap: 6px;">
+                <a href="{{ url_for('automations.detail', sequence_id=seq.id) }}" class="btn-sl btn-sl-secondary btn-sl-sm">Manage</a>
+                <form
+                  method="post"
+                  action="{{ url_for('automations.delete', sequence_id=seq.id) }}"
+                  data-confirm="Delete sequence '{{ seq.name }}' and its enrollment logs?"
+                  style="margin: 0;"
+                >
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                  <button type="submit" class="btn-sl btn-sl-danger btn-sl-sm">Delete</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    {{ empty_state(
+      "No automation sequences yet",
+      "Build an onboarding or follow-up sequence with ordered emails, delays, and subscriber enrollment tracking.",
+      url_for('automations.create'),
+      "Create first sequence"
+    ) }}
+  {% endif %}
+</section>
+{% endblock %}

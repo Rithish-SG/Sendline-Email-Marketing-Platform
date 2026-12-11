@@ -1,0 +1,92 @@
+{% extends "layouts/base.html" %}
+{% from "components/macros.html" import empty_state %}
+
+{% block title %}Segments{% endblock %}
+{% block breadcrumb %}Segments{% endblock %}
+
+{% block content %}
+<div class="page-header-row">
+  <div>
+    <h1 class="page-title">Segments</h1>
+    <p class="page-subtitle">Organize opted-in subscribers into focused audiences for campaigns and sequences.</p>
+  </div>
+  <div class="page-actions">
+    <a href="{{ url_for('segments.create') }}" class="btn-sl btn-sl-primary">Create segment</a>
+  </div>
+</div>
+
+<section class="panel-card">
+  <div class="panel-card-header">
+    <form method="get" action="{{ url_for('segments.index') }}" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%;">
+      <input
+        type="search"
+        name="q"
+        value="{{ q }}"
+        placeholder="Search segments..."
+        class="form-control-sl"
+        style="max-width: 260px;"
+      />
+      <button type="submit" class="btn-sl btn-sl-secondary">Search</button>
+      {% if q %}
+        <a href="{{ url_for('segments.index') }}" class="btn-sl btn-sl-secondary">Reset</a>
+      {% endif %}
+    </form>
+  </div>
+
+  {% if segments_data %}
+    <div class="table-wrap-sl">
+      <table class="data-table-sl">
+        <thead>
+          <tr>
+            <th>Segment Name</th>
+            <th>Description</th>
+            <th style="text-align: right;">Total Members</th>
+            <th style="text-align: right;">Eligible Subscribed</th>
+            <th>Created</th>
+            <th style="text-align: right;">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in segments_data %}
+          <tr>
+            <td>
+              <a href="{{ url_for('segments.detail', segment_id=row.segment.id) }}" style="font-weight: 500;">
+                {{ row.segment.name }}
+              </a>
+            </td>
+            <td style="color: var(--text-secondary);">{{ row.segment.description or '—' }}</td>
+            <td class="tabular-nums" style="text-align: right;">{{ row.member_count }}</td>
+            <td class="tabular-nums" style="text-align: right; color: var(--status-success-text); font-weight: 500;">{{ row.active_count }}</td>
+            <td class="font-mono tabular-nums" style="font-size: 12px; color: var(--text-muted);">
+              {{ row.segment.created_at.strftime('%Y-%m-%d') }}
+            </td>
+            <td style="text-align: right; white-space: nowrap;">
+              <div style="display: inline-flex; gap: 6px;">
+                <a href="{{ url_for('segments.detail', segment_id=row.segment.id) }}" class="btn-sl btn-sl-secondary btn-sl-sm">Manage members</a>
+                <a href="{{ url_for('segments.edit', segment_id=row.segment.id) }}" class="btn-sl btn-sl-secondary btn-sl-sm">Edit</a>
+                <form
+                  method="post"
+                  action="{{ url_for('segments.delete', segment_id=row.segment.id) }}"
+                  data-confirm="Delete segment '{{ row.segment.name }}'? Subscribers inside it will not be deleted."
+                  style="margin: 0;"
+                >
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                  <button type="submit" class="btn-sl btn-sl-danger btn-sl-sm">Delete</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    {{ empty_state(
+      "No segments created yet" if not q else "No matching segments",
+      "Group subscribers by interest, lifecycle stage, or signup channel so campaigns target the right audience." if not q else "Try a different search term or clear your filter.",
+      url_for('segments.create') if not q else url_for('segments.index'),
+      "Create first segment" if not q else "Clear search"
+    ) }}
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,148 @@
+{% extends "layouts/base.html" %}
+{% from "components/macros.html" import status_badge, empty_state %}
+
+{% block title %}{{ segment.name }}{% endblock %}
+{% block breadcrumb %}
+  <a href="{{ url_for('segments.index') }}" style="color: var(--text-muted);">Segments</a>
+  <span>/</span>
+  <span>{{ segment.name }}</span>
+{% endblock %}
+
+{% block content %}
+<div class="page-header-row">
+  <div>
+    <h1 class="page-title">{{ segment.name }}</h1>
+    <p class="page-subtitle">{{ segment.description or 'Manage subscribers assigned to this segment.' }}</p>
+  </div>
+  <div class="page-actions">
+    <a href="{{ url_for('segments.edit', segment_id=segment.id) }}" class="btn-sl btn-sl-secondary">Edit details</a>
+    <a href="{{ url_for('segments.index') }}" class="btn-sl btn-sl-secondary">All segments</a>
+  </div>
+</div>
+
+<div class="kpi-grid-5" style="grid-template-columns: repeat(2, minmax(0, 220px));">
+  <div class="kpi-card">
+    <div class="kpi-label">Total Members</div>
+    <div class="kpi-value">{{ members_pagination.total }}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Eligible Subscribed</div>
+    <div class="kpi-value" style="color: var(--status-success-text);">{{ active_members }}</div>
+  </div>
+</div>
+
+<div class="grid-2-1">
+  <!-- Assigned Segment Members -->
+  <section class="panel-card">
+    <div class="panel-card-header">
+      <div>
+        <h2 class="section-title">Segment Members</h2>
+        <p class="section-subtitle">Only contacts with Subscribed status receive campaign emails</p>
+      </div>
+    </div>
+
+    {% if members %}
+      <div class="table-wrap-sl">
+        <table class="data-table-sl">
+          <thead>
+            <tr>
+              <th>Contact</th>
+              <th>Status</th>
+              <th>Consent Source</th>
+              <th style="text-align: right;">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for sub in members %}
+            <tr>
+              <td>
+                <div style="font-weight: 500;">{{ sub.email }}</div>
+                {% if sub.full_name %}
+                  <div style="font-size: 12px; color: var(--text-muted);">{{ sub.full_name }}</div>
+                {% endif %}
+              </td>
+              <td>
+                {% if sub.status == 'subscribed' %}
+                  {{ status_badge("Subscribed", "success") }}
+                {% elif sub.status == 'unsubscribed' %}
+                  {{ status_badge("Unsubscribed", "danger") }}
+                {% else %}
+                  {{ status_badge(sub.status|capitalize, "neutral") }}
+                {% endif %}
+              </td>
+              <td class="font-mono" style="font-size: 12px; color: var(--text-secondary);">{{ sub.consent_source }}</td>
+              <td style="text-align: right;">
+                <form method="post" action="{{ url_for('segments.remove_member', segment_id=segment.id, subscriber_id=sub.id) }}" style="margin: 0;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                  <button type="submit" class="btn-sl btn-sl-secondary btn-sl-sm">Remove</button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      {% if members_pagination.pages > 1 %}
+        <div class="panel-card-header" style="border-top: 1px solid var(--border-default); border-bottom: 0;">
+          <div style="font-size: 12px; color: var(--text-muted);">Page {{ members_pagination.page }} of {{ members_pagination.pages }}</div>
+          <div style="display: flex; gap: 6px;">
+            {% if members_pagination.has_prev %}
+              <a href="{{ url_for('segments.detail', segment_id=segment.id, page=members_pagination.prev_num) }}" class="btn-sl btn-sl-secondary btn-sl-sm">Previous</a>
+            {% endif %}
+            {% if members_pagination.has_next %}
+              <a href="{{ url_for('segments.detail', segment_id=segment.id, page=members_pagination.next_num) }}" class="btn-sl btn-sl-secondary btn-sl-sm">Next</a>
+            {% endif %}
+          </div>
+        </div>
+      {% endif %}
+    {% else %}
+      {{ empty_state(
+        "No members in this segment yet",
+        "Select subscribers from the assignment panel or import a CSV directly into this segment."
+      ) }}
+    {% endif %}
+  </section>
+
+  <!-- Assign Existing Subscribers -->
+  <aside class="panel-card" style="align-self: start;">
+    <div class="panel-card-header">
+      <div>
+        <h2 class="section-title">Assign Subscribers</h2>
+        <p class="section-subtitle">Add existing contacts from your list</p>
+      </div>
+    </div>
+    <div class="panel-card-body">
+      {% if available_count > 0 %}
+        <form method="post" action="{{ url_for('segments.add_members', segment_id=segment.id) }}" data-submit-loading="Adding members...">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <div class="form-group-sl">
+            <label class="form-label-sl" for="assign-sub-select">Available Contacts ({{ available_count }})</label>
+            <select
+              id="assign-sub-select"
+              name="subscriber_ids"
+              multiple
+              size="8"
+              class="form-select-sl"
+              style="min-height: 180px;"
+            >
+              {% for val, label in assign_form.subscriber_ids.choices %}
+                <option value="{{ val }}">{{ label }}</option>
+              {% endfor %}
+            </select>
+            <div class="form-help-sl">Hold Ctrl (Windows) or Cmd (macOS) to select multiple contacts.</div>
+          </div>
+          <button type="submit" class="btn-sl btn-sl-primary" style="width: 100%;">Add selected to segment</button>
+        </form>
+      {% else %}
+        <p style="margin: 0; font-size: 13px; color: var(--text-secondary);">
+          All existing contacts in your workspace are already assigned to this segment, or no contacts exist yet.
+        </p>
+        <div style="margin-top: 12px;">
+          <a href="{{ url_for('subscribers.create') }}" class="btn-sl btn-sl-secondary btn-sl-sm">Add subscriber</a>
+        </div>
+      {% endif %}
+    </div>
+  </aside>
+</div>
+{% endblock %}

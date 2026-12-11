@@ -1,0 +1,18 @@
+{% extends "layouts/auth.html" %}
+
+{% block title %}{{ code }} — {{ title }}{% endblock %}
+
+{% block auth_content %}
+<div class="empty-state-sl" style="padding: 16px 8px;">
+  <div class="font-mono" style="font-size: 12px; color: var(--text-muted); margin-bottom: 6px;">HTTP {{ code }}</div>
+  <h1 class="page-title">{{ title }}</h1>
+  <p class="empty-state-desc">{{ message }}</p>
+  <div style="margin-top: 20px;">
+    {% if current_user.is_authenticated %}
+      <a href="{{ url_for('dashboard.overview') }}" class="btn-sl btn-sl-primary">Return to Overview</a>
+    {% else %}
+      <a href="{{ url_for('auth.login') }}" class="btn-sl btn-sl-primary">Sign in</a>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

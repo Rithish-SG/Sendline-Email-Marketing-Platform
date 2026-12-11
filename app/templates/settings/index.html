@@ -1,0 +1,167 @@
+{% extends "layouts/base.html" %}
+{% from "components/macros.html" import render_field, status_badge %}
+
+{% block title %}Settings{% endblock %}
+{% block breadcrumb %}Settings{% endblock %}
+
+{% block content %}
+<div class="page-header-row">
+  <div>
+    <h1 class="page-title">Workspace Settings</h1>
+    <p class="page-subtitle">Configure sender identity, compliance footer details, SMTP test safety, and account security.</p>
+  </div>
+</div>
+
+{% if not user_settings.has_compliance_address %}
+<div class="alert-sl alert-sl--warning" role="alert">
+  <div>
+    <strong>Compliance Reminder:</strong> Add a physical mailing address below before sending live campaigns. Every marketing email requires sender identity, physical mailing address, and an unsubscribe link.
+  </div>
+</div>
+{% endif %}
+
+<div class="grid-2-col">
+  <!-- Sender Identity & Compliance Footer -->
+  <section class="panel-card">
+    <div class="panel-card-header">
+      <div>
+        <h2 class="section-title">Sender Identity &amp; Compliance Footer</h2>
+        <p class="section-subtitle">Displayed in campaign headers and mandatory email footers</p>
+      </div>
+    </div>
+    <div class="panel-card-body">
+      <form method="post" action="{{ url_for('auth.settings') }}" data-submit-loading="Saving profile..." novalidate>
+        {{ profile_form.hidden_tag() }}
+        <input type="hidden" name="form_name" value="profile" />
+
+        {{ render_field(profile_form.full_name, placeholder="Your full name") }}
+        {{ render_field(profile_form.sender_name, placeholder="e.g. Acme Product Updates", help_text="Shown as the From display name on outgoing campaigns.") }}
+        {{ render_field(profile_form.reply_to_email, placeholder="replies@yourdomain.com") }}
+        {{ render_field(profile_form.company_name, placeholder="e.g. Acme Labs Inc.") }}
+        {{ render_field(profile_form.physical_address, placeholder="123 Market St, Suite 400, City, Postal Code", help_text="Required in commercial email footers before production sending.") }}
+
+        <button type="submit" class="btn-sl btn-sl-primary">Save sender settings</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Delivery Safety & Tracking Preferences -->
+  <section class="panel-card" id="delivery-preferences">
+    <div class="panel-card-header">
+      <div>
+        <h2 class="section-title">Delivery Safety &amp; Tracking</h2>
+        <p class="section-subtitle">Keep SMTP Test Mode enabled during development and demos</p>
+      </div>
+      {% if user_settings.test_mode_enabled %}
+        {{ status_badge("Test Mode Active", "warning") }}
+      {% else %}
+        {{ status_badge("Live Delivery", "success") }}
+      {% endif %}
+    </div>
+    <div class="panel-card-body">
+      <form method="post" action="{{ url_for('auth.settings') }}" data-submit-loading="Updating preferences..." novalidate>
+        {{ delivery_form.hidden_tag() }}
+        <input type="hidden" name="form_name" value="delivery" />
+
+        <div class="form-group-sl">
+          <label class="form-check-sl">
+            {{ delivery_form.test_mode_enabled() }}
+            <span>{{ delivery_form.test_mode_enabled.label.text }}</span>
+          </label>
+          <div class="form-help-sl" style="margin-left: 22px;">
+            When enabled, every campaign or sequence email redirects to your test inbox below instead of external subscriber addresses.
+          </div>
+        </div>
+
+        {{ render_field(delivery_form.test_recipient_email, placeholder="qa-inbox@example.test") }}
+
+        <div class="form-group-sl" style="padding-top: 8px; border-top: 1px solid var(--border-default);">
+          <label class="form-check-sl" style="margin-bottom: 10px;">
+            {{ delivery_form.track_opens() }}
+            <span>{{ delivery_form.track_opens.label.text }}</span>
+          </label>
+          <label class="form-check-sl">
+            {{ delivery_form.track_clicks() }}
+            <span>{{ delivery_form.track_clicks.label.text }}</span>
+          </label>
+          <div class="form-help-sl" style="margin-top: 8px;">
+            Open tracking relies on an image pixel and is an estimate affected by client image blocking and privacy proxies.
+          </div>
+        </div>
+
+        <button type="submit" class="btn-sl btn-sl-primary">Update delivery settings</button>
+      </form>
+    </div>
+  </section>
+</div>
+
+<div class="grid-2-col">
+  <!-- Change Password -->
+  <section class="panel-card">
+    <div class="panel-card-header">
+      <div>
+        <h2 class="section-title">Account Security</h2>
+        <p class="section-subtitle">Signed in as <span class="font-mono">{{ current_user.email }}</span></p>
+      </div>
+    </div>
+    <div class="panel-card-body">
+      <form method="post" action="{{ url_for('auth.settings') }}" data-submit-loading="Updating password..." novalidate>
+        {{ password_form.hidden_tag() }}
+        <input type="hidden" name="form_name" value="password" />
+
+        {{ render_field(password_form.current_password, autocomplete="current-password") }}
+        {{ render_field(password_form.new_password, help_text="Minimum 8 characters.", autocomplete="new-password") }}
+        {{ render_field(password_form.confirm_new_password, autocomplete="new-password") }}
+
+        <button type="submit" class="btn-sl btn-sl-secondary">Change password</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Read-Only Environment Diagnostics (No Secrets Exposed) -->
+  <section class="panel-card" id="environment-diagnostics">
+    <div class="panel-card-header">
+      <div>
+        <h2 class="section-title">Environment &amp; SMTP Diagnostics</h2>
+        <p class="section-subtitle">Read from server environment variables (.env); secrets are never displayed</p>
+      </div>
+    </div>
+    <div class="panel-card-body" style="padding: 0;">
+      <table class="data-table-sl">
+        <tbody>
+          <tr>
+            <td style="color: var(--text-secondary);">Database Engine</td>
+            <td class="font-mono" style="text-align: right;">{{ diagnostics.db_dialect }}</td>
+          </tr>
+          <tr>
+            <td style="color: var(--text-secondary);">SMTP Host &amp; Port</td>
+            <td class="font-mono" style="text-align: right;">{{ diagnostics.mail_server }}:{{ diagnostics.mail_port }}</td>
+          </tr>
+          <tr>
+            <td style="color: var(--text-secondary);">TLS Encryption</td>
+            <td style="text-align: right;">
+              {% if diagnostics.mail_use_tls %}{{ status_badge("Enabled", "success") }}{% else %}{{ status_badge("Disabled", "neutral") }}{% endif %}
+            </td>
+          </tr>
+          <tr>
+            <td style="color: var(--text-secondary);">SMTP Credentials</td>
+            <td style="text-align: right;">
+              {% if diagnostics.mail_auth_configured %}{{ status_badge("Configured", "success") }}{% else %}{{ status_badge("Not set in .env", "warning") }}{% endif %}
+            </td>
+          </tr>
+          <tr>
+            <td style="color: var(--text-secondary);">Mail Suppress Send</td>
+            <td style="text-align: right;">
+              {% if diagnostics.mail_suppress_send %}{{ status_badge("Suppressed (Dry)", "warning") }}{% else %}{{ status_badge("Active", "info") }}{% endif %}
+            </td>
+          </tr>
+          <tr>
+            <td style="color: var(--text-secondary);">Default Envelope Sender</td>
+            <td class="font-mono" style="text-align: right;">{{ diagnostics.default_sender }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

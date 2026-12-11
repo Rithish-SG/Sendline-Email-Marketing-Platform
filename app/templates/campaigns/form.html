@@ -1,0 +1,123 @@
+{% extends "layouts/base.html" %}
+{% from "components/macros.html" import render_field %}
+
+{% block title %}{% if is_edit %}Edit Campaign{% else %}Create Campaign{% endif %}{% endblock %}
+{% block breadcrumb %}
+  <a href="{{ url_for('campaigns.index') }}" style="color: var(--text-muted);">Campaigns</a>
+  <span>/</span>
+  <span>{% if is_edit %}{{ campaign.name }}{% else %}New{% endif %}</span>
+{% endblock %}
+
+{% block content %}
+<div class="page-header-row">
+  <div>
+    <h1 class="page-title">{% if is_edit %}Edit Campaign{% else %}Create Campaign{% endif %}</h1>
+    <p class="page-subtitle">Select an opted-in audience and compose or load a reusable template. Campaigns save as drafts first.</p>
+  </div>
+  <div class="page-actions">
+    <a href="{{ url_for('campaigns.index') }}" class="btn-sl btn-sl-secondary">Back to campaigns</a>
+  </div>
+</div>
+
+<section class="panel-card" style="max-width: 920px;">
+  <div class="panel-card-body">
+    <form
+      method="post"
+      action="{% if is_edit %}{{ url_for('campaigns.edit', campaign_id=campaign.id) }}{% else %}{{ url_for('campaigns.create') }}{% endif %}"
+      data-submit-loading="Saving draft..."
+      novalidate
+    >
+      {{ form.hidden_tag() }}
+
+      <div class="grid-2-col">
+        {{ render_field(form.name, placeholder="e.g. December Product Digest") }}
+        <div class="form-group-sl">
+          {{ form.template_id.label(class="form-label-sl") }}
+          {{ form.template_id(class="form-select-sl", id="campaign-template-select") }}
+          <div class="form-help-sl">Selecting a template loads its subject, HTML, and plain-text content below.</div>
+        </div>
+      </div>
+
+      <div class="grid-2-col">
+        <div class="form-group-sl">
+          {{ form.audience_type.label(class="form-label-sl") }}
+          {{ form.audience_type(class="form-select-sl", id="campaign-audience-type") }}
+        </div>
+        <div class="form-group-sl" id="segment-field-wrap">
+          {{ form.segment_id.label(class="form-label-sl") }}
+          {{ form.segment_id(class="form-select-sl") }}
+          {% for err in form.segment_id.errors %}
+            <div class="form-error-sl" role="alert">{{ err }}</div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="grid-2-col">
+        {{ render_field(form.sender_name, placeholder="Default from Settings") }}
+        {{ render_field(form.reply_to, placeholder="Default from Settings") }}
+      </div>
+
+      {{ render_field(form.subject, placeholder="e.g. Monthly updates from {{sender_name}}") }}
+      {{ render_field(form.preheader, placeholder="Optional inbox preview text") }}
+
+      <div class="form-group-sl">
+        {{ form.html_body.label(class="form-label-sl") }}
+        {{ form.html_body(class="form-control-sl font-mono", rows="12", style="font-size: 12px;") }}
+        {% for err in form.html_body.errors %}
+          <div class="form-error-sl" role="alert">{{ err }}</div>
+        {% endfor %}
+        <div class="form-help-sl">
+          Safe tokens: <span class="font-mono">{{ '{{first_name}}' }}</span>, <span class="font-mono">{{ '{{last_name}}' }}</span>, <span class="font-mono">{{ '{{email}}' }}</span>, <span class="font-mono">{{ '{{company}}' }}</span>. Compliance footer &amp; unsubscribe link are automatically appended.
+        </div>
+      </div>
+
+      <div class="form-group-sl">
+        {{ form.text_body.label(class="form-label-sl") }}
+        {{ form.text_body(class="form-control-sl font-mono", rows="5", style="font-size: 12px;", placeholder="Optional — auto-generated from HTML on save if omitted") }}
+      </div>
+
+      <div style="display: flex; gap: 8px; margin-top: 20px;">
+        <button type="submit" class="btn-sl btn-sl-primary">Save draft &amp; review</button>
+        <a href="{{ url_for('campaigns.index') }}" class="btn-sl btn-sl-secondary">Cancel</a>
+      </div>
+    </form>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const audienceSelect = document.getElementById("campaign-audience-type");
+  const segmentWrap = document.getElementById("segment-field-wrap");
+  const tplSelect = document.getElementById("campaign-template-select");
+
+  function syncSegmentVisibility() {
+    if (!audienceSelect || !segmentWrap) return;
+    segmentWrap.style.opacity = audienceSelect.value === "segment" ? "1" : "0.55";
+  }
+  if (audienceSelect) {
+    audienceSelect.addEventListener("change", syncSegmentVisibility);
+    syncSegmentVisibility();
+  }
+
+  if (tplSelect) {
+    tplSelect.addEventListener("change", async () => {
+      const tplId = tplSelect.value;
+      if (!tplId || tplId === "0") return;
+      const resp = await fetch(`/campaigns/template-payload/${tplId}`);
+      if (!resp.ok) return;
+      const data = await resp.json();
+      const subj = document.getElementById("subject");
+      const pre = document.getElementById("preheader");
+      const htmlEl = document.getElementById("html_body");
+      const textEl = document.getElementById("text_body");
+      if (subj && data.subject) subj.value = data.subject;
+      if (pre) pre.value = data.preheader || "";
+      if (htmlEl && data.html_body) htmlEl.value = data.html_body;
+      if (textEl) textEl.value = data.text_body || "";
+    });
+  }
+})();
+</script>
+{% endblock %}

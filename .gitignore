@@ -1,0 +1,26 @@
+# Python & Environments
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Secrets & Local Config
+.env
+*.local.env
+
+# Local databases & runtime artifacts
+instance/
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs, exports & generated submission bundles
+*.log
+exports/
+tmp/
+sendline_submission/
+*.zip
