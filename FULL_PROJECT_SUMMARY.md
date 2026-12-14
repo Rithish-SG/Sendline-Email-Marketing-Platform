@@ -1,6 +1,6 @@
 # Sendline — Complete Project & Handover Summary
 
-**Task ID:** `PY-AT-001` · **Student Code:** `DAS-AT-001`  
+**Task ID:** `227` · **Student Code:** `DAS015673`  
 **Workspace:** `d:\internship\Task 1`  
 **Stack:** Python 3.13.14 · Flask 3.1.3 · SQLAlchemy 2.0.59 + Flask-Migrate 4.1.0 (Alembic) · MySQL 8.x (`database.sql`) / SQLite local fallback · Jinja2 + Bootstrap 5 + Chart.js · Flask-Mail 0.10.0 · Bleach 6.4.0 · Pytest 8.4.2
 
