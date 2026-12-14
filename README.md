@@ -1,6 +1,6 @@
 # Sendline — Email Marketing Automation Platform
 
-**Task ID:** `PY-AT-001` · **Student Code:** `DAS-AT-001`  
+**Task ID:** `PY-AT-001` · **Student Code:** `DAS015673`  
 **Stack:** Python 3.13 / Flask 3.1 · SQLAlchemy 2.0 + Flask-Migrate (Alembic) · MySQL 8.x · Jinja2 + Bootstrap 5 + Chart.js · Flask-Mail · Pytest
 
 Sendline is a consent-first B2B email marketing automation application featuring account-scoped subscriber management, CSV import validation, login-free unsubscribe handling, audience segmentation, sanitized starter and custom email templates, test-mode-guarded campaign delivery, open/click telemetry with accuracy caveats, reporting with CSV export, and multi-step automation sequences.
